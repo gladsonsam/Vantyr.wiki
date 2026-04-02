@@ -13,6 +13,7 @@ Sentinel is a lightweight, self-hosted monitoring stack: a Rust server with a bu
 | [Configuration](Configuration) | Environment variables (server, security, Compose) |
 | [OIDC](OIDC) | OpenID Connect setup for dashboard login |
 | [Usage](Usage) | Dashboard, Windows agent setup, HTTPS and cookies |
+| [Features](Features) | Feature-by-feature walkthrough of the dashboard and agent tabs (with screenshots) |
 | [Development](Development) | Local development, API and WebSocket overview, troubleshooting |
 
 ## Components
