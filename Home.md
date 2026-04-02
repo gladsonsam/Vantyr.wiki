@@ -11,6 +11,7 @@ Sentinel is a lightweight, self-hosted monitoring stack: a Rust server with a bu
 |------|----------|
 | [Deployment](Deployment) | Requirements, Docker Compose (direct port vs Traefik), health checks |
 | [Configuration](Configuration) | Environment variables (server, security, Compose) |
+| [OIDC](OIDC) | OpenID Connect setup for dashboard login |
 | [Usage](Usage) | Dashboard, Windows agent setup, HTTPS and cookies |
 | [Development](Development) | Local development, API and WebSocket overview, troubleshooting |
 
@@ -20,7 +21,7 @@ Sentinel is a lightweight, self-hosted monitoring stack: a Rust server with a bu
 |------|------|
 | **Server** (`sentinel-server`) | HTTP on port 9000 by default: dashboard static files, REST API, `/ws/agent`, `/ws/view`. |
 | **PostgreSQL** | Agents, telemetry, audit, settings. Migrations run at server startup. |
-| **Agent** (`sentinel-agent`) | Windows tray app; connects to the server and receives remote control commands. |
+| **Agent** (`sentinel-agent`) | Windows agent with a hidden Tauri settings window; connects to the server and receives remote control commands. |
 
 The Docker image builds the frontend; you do not run Node in production for the dashboard.
 

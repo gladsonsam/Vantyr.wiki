@@ -20,7 +20,7 @@ Set at least:
 | Variable | Purpose |
 |----------|---------|
 | `POSTGRES_PASSWORD` | Database password (required by Compose). |
-| `UI_PASSWORD` | Password for the web dashboard login. |
+| `ADMIN_PASSWORD` | Password for the default bootstrap dashboard admin login (use `UI_PASSWORD` if you are using the legacy name). |
 | `AGENT_SECRET` | Shared secret; agents must use the same value (see [Usage](Usage#windows-agent)). |
 
 Optional: `POSTGRES_DB`, `POSTGRES_USER` (defaults: `monitor` / `monitor`).
@@ -34,13 +34,15 @@ Use this when you open `http://host:9000` **without** a TLS reverse proxy in fro
 - Set `PUBLISH_PORT=9000` (or another host port) in `.env`.
 - Set **`ENFORCE_HTTPS=false`**. Otherwise the server expects `X-Forwarded-Proto: https` and plain HTTP gets HTTP **426**.
 
+Note: `sentinel-agent` requires its WebSocket URL to be **`wss://`** (TLS). So even if the dashboard is reachable via plain HTTP, you still need TLS for `/ws/agent` (e.g., a reverse proxy just for WebSockets).
+
 Then:
 
 ```bash
 docker compose up -d --build
 ```
 
-Open `http://localhost:9000` (or `http://<server-ip>:9000`) and sign in with `UI_PASSWORD`.
+Open `http://localhost:9000` (or `http://<server-ip>:9000`) and sign in with `ADMIN_PASSWORD` (or legacy `UI_PASSWORD`).
 
 ### 3. Traefik or another reverse proxy (TLS)
 

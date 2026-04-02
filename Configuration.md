@@ -1,6 +1,8 @@
 # Configuration
 
-Values can be read from the environment or from `*_FILE` paths (Docker secrets style), for example `UI_PASSWORD_FILE`, `AGENT_SECRET_FILE`, `DATABASE_URL_FILE`.
+Most values can be read from the environment or from `*_FILE` paths (Docker secrets style), for example `UI_PASSWORD_FILE`, `AGENT_SECRET_FILE`, `DATABASE_URL_FILE`.
+
+Exception: OIDC settings are read from the plain `OIDC_*` environment variables (not `OIDC_*_FILE`).
 
 ## Server (core)
 
@@ -9,7 +11,9 @@ Values can be read from the environment or from `*_FILE` paths (Docker secrets s
 | `DATABASE_URL` | `postgres://monitor:monitor@localhost:5432/monitor` | PostgreSQL URL. In Compose, the compose file sets this to the `db` service. |
 | `LISTEN_ADDR` | `0.0.0.0:9000` | Bind address for HTTP and WebSocket. |
 | `STATIC_DIR` | `./static` | Built dashboard files (`/app/static` in Docker). |
-| `UI_PASSWORD` | *(unset)* | Dashboard password. If unset and `ALLOW_INSECURE_DASHBOARD_OPEN` is not `true`, the dashboard stays locked. |
+| `UI_PASSWORD` | *(unset)* | **Bootstrap admin password** for the first dashboard user when the DB has zero users (backward compatible fallback for `ADMIN_PASSWORD`). After bootstrap, passwords are stored in Postgres and changes to `UI_PASSWORD` do not affect existing users. |
+| `ADMIN_USERNAME` | `admin` | Username for the default bootstrap admin (only used on first run when there are zero dashboard users). |
+| `ADMIN_PASSWORD` | *(unset)* | Password for the default bootstrap admin (bootstrap only). If unset, `UI_PASSWORD` is used as a backward-compatible fallback. |
 | `AGENT_SECRET` | *(unset)* | If set, agents must send this value as the `secret` query parameter. If unset and `ALLOW_INSECURE_AGENT_AUTH` is not `true`, agents are denied. |
 | `RUST_LOG` | `info` | [Tracing](https://docs.rs/tracing-subscriber/) log filter. |
 | `ENFORCE_HTTPS` | `true` | When `true`, non-health requests need `X-Forwarded-Proto: https` or `wss`. Set `false` for plain HTTP without a proxy. |
@@ -39,3 +43,12 @@ Values can be read from the environment or from `*_FILE` paths (Docker secrets s
 | `TRAEFIK_NETWORK` | External network name (default `traefik`). |
 | `TRAEFIK_ENTRYPOINT` | Entry point (default `websecure`). |
 | `TRAEFIK_CERTRESOLVER` | Certificate resolver (default `cloudflare`). |
+
+## OpenID Connect (OIDC) / SSO
+
+Sentinel supports dashboard login via OIDC (Authorization Code flow).
+
+The required environment variables are documented in [`OIDC`](OIDC), including:
+
+- `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`
+- optional `OIDC_SCOPES`, `OIDC_ADMIN_GROUP`, `OIDC_OPERATOR_GROUP`
