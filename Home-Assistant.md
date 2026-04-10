@@ -29,7 +29,7 @@ In Home Assistant:
 2. Click **Import Blueprint**
 3. Paste this URL:
 
-`https://raw.githubusercontent.com/gladsonsam/Sentinel/main/server/src/notify/home_assistant_blueprint.yaml`
+`https://raw.githubusercontent.com/gladsonsam/Sentinel/main/server/src/notify/sentinel_notification.yaml`
 
 
 ## 3) Create an automation from the blueprint
