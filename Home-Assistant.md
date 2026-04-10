@@ -31,9 +31,6 @@ In Home Assistant:
 
 `https://raw.githubusercontent.com/gladsonsam/Sentinel/main/server/src/notify/home_assistant_blueprint.yaml`
 
-If your default branch is `master`, use:
-
-`https://raw.githubusercontent.com/gladsonsam/Sentinel/master/server/src/notify/home_assistant_blueprint.yaml`
 
 ## 3) Create an automation from the blueprint
 
