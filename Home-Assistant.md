@@ -38,5 +38,5 @@ In Home Assistant:
 2. Pick your **mobile_app** device (Companion app)
 3. Optional: customize the title prefix
 
-When an alert rule matches, you should receive a push notification with an **Open event** action that deep-links to Sentinel.
+When an alert rule matches, you should receive a push notification that deep-links to Sentinel.
 
