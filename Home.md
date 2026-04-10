@@ -15,6 +15,7 @@ Sentinel is a lightweight, self-hosted monitoring stack: a Rust server with a bu
 | [Usage](Usage) | Dashboard, Windows agent setup, HTTPS and cookies |
 | [Features](Features) | Feature-by-feature walkthrough of the dashboard and agent tabs (with screenshots) |
 | [Development](Development) | Local development, API and WebSocket overview, troubleshooting |
+| [Home Assistant](Home-Assistant) | Send alert-rule matches to Home Assistant (blueprint + mobile notifications) |
 
 ## Components
 

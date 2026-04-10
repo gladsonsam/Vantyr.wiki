@@ -33,6 +33,18 @@ Exception: OIDC settings are read from the plain `OIDC_*` environment variables 
 | `LOG_FORCE_COLOR` | — | `1` or `true` for ANSI logs when stderr is not a TTY (e.g. Docker). |
 | `NO_COLOR` | — | If set, disables ANSI in logs. |
 
+## External notifications (Home Assistant)
+
+To send alert rule matches into Home Assistant as a custom event:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `HOME_ASSISTANT_URL` | *(unset)* | Home Assistant base URL, e.g. `https://homeassistant.local:8123` |
+| `HOME_ASSISTANT_ACCESS_TOKEN` | *(unset)* | Long-lived access token (Home Assistant Profile → Security) |
+| `HOME_ASSISTANT_EVENT_TYPE` | `sentinel_alert` | Event type posted to `POST /api/events/<event_type>` (must be `[a-z0-9_]+`) |
+| `HOME_ASSISTANT_SKIP_TLS_VERIFY` | `false` | If `true`, disables TLS certificate verification for HA requests (**insecure**) |
+| `PUBLIC_BASE_URL` | *(unset)* | When set, Sentinel includes `dashboard_url` and `dashboard_activity_url` deep-links in the HA event payload |
+
 ## Docker Compose (from `docker-compose.yml`)
 
 | Variable | Description |
