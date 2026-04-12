@@ -29,11 +29,8 @@ In Home Assistant:
 2. Click **Import Blueprint**
 3. Paste this URL:
 
-`https://raw.githubusercontent.com/gladsonsam/Sentinel/main/server/src/notify/home_assistant_blueprint.yaml`
+`https://raw.githubusercontent.com/gladsonsam/Sentinel/main/server/src/notify/sentinel_notification.yaml`
 
-If your default branch is `master`, use:
-
-`https://raw.githubusercontent.com/gladsonsam/Sentinel/master/server/src/notify/home_assistant_blueprint.yaml`
 
 ## 3) Create an automation from the blueprint
 
@@ -41,5 +38,5 @@ If your default branch is `master`, use:
 2. Pick your **mobile_app** device (Companion app)
 3. Optional: customize the title prefix
 
-When an alert rule matches, you should receive a push notification with an **Open event** action that deep-links to Sentinel.
+When an alert rule matches, you should receive a push notification that deep-links to Sentinel.
 
