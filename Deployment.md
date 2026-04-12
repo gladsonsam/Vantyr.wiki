@@ -2,60 +2,113 @@
 
 ## Requirements
 
-- **Server**: Docker and Docker Compose (for the path below), or Rust + PostgreSQL for [local development](Development).
+- **Server**: Docker and Docker Compose (for the path below), or Rust + PostgreSQL for [Development](Development).
 - **Agent**: Windows 10/11 (64-bit). Build on Windows, or cross-compile from Linux with [cargo-xwin](https://github.com/rust-cross/cargo-xwin).
 
-## Docker Compose
+## Docker Compose (repository default)
 
-### 1. Configure
+The main repository ships **one** Compose file, **`docker-compose.yml`**, plus **`.env.example`** for the minimum variables. It runs Postgres and pulls the published server image from GHCR.
 
-Copy the example environment file from the repository root and edit it:
+### 1. Environment (minimal)
+
+From the repository root:
 
 ```bash
-cp env.example .env
+cp .env.example .env
 ```
 
-Set at least:
+Edit `.env`. The **minimum** for a working stack:
 
 | Variable | Purpose |
 |----------|---------|
 | `POSTGRES_PASSWORD` | Database password (required by Compose). |
-| `ADMIN_PASSWORD` | Password for the default bootstrap dashboard admin login (use `UI_PASSWORD` if you are using the legacy name). |
-| `AGENT_SECRET` | Shared secret; agents must use the same value (see [Usage](Usage#windows-agent)). |
+| `ADMIN_PASSWORD` | Bootstrap password for the first dashboard admin (then users live in Postgres). |
+| `AGENT_SECRET` | Same secret every Windows agent must use (see [Usage](Usage#windows-agent)). |
 
-Optional: `POSTGRES_DB`, `POSTGRES_USER` (defaults: `monitor` / `monitor`).
+Defaults you usually keep for LAN / testing:
 
-Full variable reference: [Configuration](Configuration).
+- `PUBLISH_PORT=9000` — dashboard at `http://localhost:9000`
+- `ENFORCE_HTTPS=false` — required for plain HTTP without a TLS reverse proxy (otherwise expect HTTP **426**).
 
-### 2. Direct port (LAN or testing)
+**Every** server and Compose variable (including optional and advanced) is listed on **[Configuration](Configuration)**. A long copy-paste block lives on **[Environment template](Environment-template)**.
 
-Use this when you open `http://host:9000` **without** a TLS reverse proxy in front:
-
-- Set `PUBLISH_PORT=9000` (or another host port) in `.env`.
-- Set **`ENFORCE_HTTPS=false`**. Otherwise the server expects `X-Forwarded-Proto: https` and plain HTTP gets HTTP **426**.
-
-Note: `sentinel-agent` requires its WebSocket URL to be **`wss://`** (TLS). So even if the dashboard is reachable via plain HTTP, you still need TLS for `/ws/agent` (e.g., a reverse proxy just for WebSockets).
-
-Then:
+### 2. Start
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-Open `http://localhost:9000` (or `http://<server-ip>:9000`) and sign in with `ADMIN_PASSWORD` (or legacy `UI_PASSWORD`).
+Sign in with `ADMIN_PASSWORD` (or legacy `UI_PASSWORD` if you still use that name in `.env`).
 
-### 3. Traefik or another reverse proxy (TLS)
+### 3. Build the server image from this repository
 
-The Compose file includes Traefik labels:
+Save the following next to `docker-compose.yml` as e.g. **`docker-compose.build.yml`** (any filename you like), then merge it when you run Compose:
 
-1. Ensure the external Docker network exists (default name `traefik`, or set `TRAEFIK_NETWORK`).
-2. In `.env`: `TRAEFIK_ENABLE=true`, `TRAEFIK_HOST=your.domain.example`, and match `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` to your Traefik config.
-3. You can omit `PUBLISH_PORT` if traffic only goes through Traefik.
-4. Keep **`ENFORCE_HTTPS=true`** so the server trusts requests where the proxy sets `X-Forwarded-Proto: https`.
+```yaml
+# Merge: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+services:
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: sentinel-server:dev
+```
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+To build only:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml build
+```
+
+Alternatively, from the repo root:
+
+```bash
+docker build -f server/Dockerfile -t sentinel-server:dev .
+```
+
+### 4. Traefik (TLS router labels)
+
+Create the external network Traefik expects (often named `traefik`), then save this merge file as e.g. **`docker-compose.traefik.yml`**:
+
+```yaml
+# Merge: docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+services:
+  server:
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=${TRAEFIK_ENABLE:-true}
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.sentinel.rule=Host(`${TRAEFIK_HOST:-sentinel.example.com}`)
+      - traefik.http.routers.sentinel.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.sentinel.tls=true
+      - traefik.http.routers.sentinel.tls.certresolver=${TRAEFIK_CERTRESOLVER:-cloudflare}
+      - traefik.http.services.sentinel.loadbalancer.server.port=9000
+
+networks:
+  traefik:
+    external: true
+```
+
+```bash
+docker network create traefik
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+```
+
+In `.env`, set e.g. `TRAEFIK_HOST=your.domain.example` and align `TRAEFIK_ENTRYPOINT` / `TRAEFIK_CERTRESOLVER` with your Traefik static config. You can clear or change `PUBLISH_PORT` if you only expose the app through Traefik (see section **Docker Compose** on [Configuration](Configuration)).
+
+Keep **`ENFORCE_HTTPS=true`** (default in full reference) so the server trusts `X-Forwarded-Proto: https` from the proxy.
 
 Point agents at **`wss://your.domain.example/ws/agent`** when the public URL is HTTPS.
 
-### 4. Health check
+**Note:** `sentinel-agent` expects a **`wss://`** WebSocket URL when using TLS in front.
+
+### 5. Health check
 
 ```bash
 curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:9000/healthz
@@ -65,8 +118,4 @@ Expect `200`. The server image defines a Docker `HEALTHCHECK` on `/healthz`.
 
 ## Docker image
 
-The image is built from `server/Dockerfile` (multi-stage: frontend build, Rust build, slim runtime). From the repo root:
-
-```bash
-docker compose build
-```
+The image is built from `server/Dockerfile` (multi-stage: frontend build, Rust build, slim runtime). See **Build the server image from this repository** above for `docker build` / Compose merge.

@@ -1,15 +1,14 @@
 # Features
 
-This page walks through Sentinel’s UI *by tab*, and shows what each area does (with screenshots).
+This page walks through Sentinel’s UI *by tab*. Embedded screenshots use **GitHub Wiki** paths (`images/…`) relative to the wiki repository root. Add new screenshot files only under the `images/` folder next to the wiki pages so `![alt](images/name.jpg)` keeps resolving.
 
-> [!WARNING]
-> Sentinel includes powerful monitoring and remote-control capabilities. Use only on machines you own/manage, and only in environments where you’ve handled consent, privacy, and security requirements.
+> **Warning:** Sentinel includes powerful monitoring and remote-control capabilities. Use only on machines you own/manage, and only in environments where you’ve handled consent, privacy, and security requirements.
 
 ## Overview (Agents)
 
 The landing page lists agents and their status (online/offline, last seen, and summary details).
 
-![Agents overview](docs/assets/sentinel/dashboard-agents-overview.jpg)
+![Agents overview](images/dashboard-agents-overview.jpg)
 
 - Use this page to find the machine you want to inspect.
 - Clicking an agent opens the per-agent view described below.
@@ -22,7 +21,7 @@ The agent page is divided into top-level areas (Activity, System, Data, Settings
 
 The Activity timeline gives a session-oriented view of what apps/windows were active over time.
 
-![Activity timeline](docs/assets/sentinel/agent-activity-timeline.jpg)
+![Activity timeline](images/agent-activity-timeline.jpg)
 
 Typical uses:
 - High-level “what was happening” view during an incident window
@@ -32,13 +31,11 @@ Typical uses:
 
 Shows system and agent details (OS, hardware info, uptime, etc.).
 
-![System specs](docs/assets/sentinel/agent-system-specs.jpg)
-
 ### System & tools → Screen
 
 Live screen viewing (MJPEG) is demand-driven: capture starts when viewers connect and should stop when nobody is watching.
 
-![Screen viewer](docs/assets/sentinel/agent-screen-viewer.jpg)
+![Screen viewer](images/agent-screen-viewer.jpg)
 
 Common uses:
 - Confirm what is currently on-screen
@@ -48,13 +45,9 @@ Common uses:
 
 Installed software inventory collected from the agent.
 
-![Installed software](docs/assets/sentinel/agent-installed-software.jpg)
-
 ### System & tools → Scripts (Remote script execution)
 
 Allows sending scripts to run on the agent **if enabled on the server**.
-
-![Remote script](docs/assets/sentinel/agent-remote-script.jpg)
 
 Notes:
 - This feature is intentionally gated by server config because it is effectively remote code execution.
@@ -64,8 +57,6 @@ Notes:
 
 Browse the remote file system and download files.
 
-![File browser](docs/assets/sentinel/agent-file-browser-documents.jpg)
-
 Tips:
 - The file browser opens in the user’s Documents folder by default.
 - Use “Root” to jump to “This PC” (drive list) and browse other volumes.
@@ -74,19 +65,13 @@ Tips:
 
 Window focus history shows foreground window changes (app + window title).
 
-![Window focus history](docs/assets/sentinel/agent-window-focus-history.jpg)
-
 ### Data → Alerts
 
 Alert hits produced by the rules engine (URL/keys channels depending on what’s enabled/collected).
 
-![Alert notifications](docs/assets/sentinel/agent-alert-notifications.jpg)
-
 ### Data → Audit (agent-scoped)
 
 Audit log entries related to this agent’s views/actions (where implemented).
-
-![Agent audit log](docs/assets/sentinel/agent-audit-log.jpg)
 
 ## Global admin areas
 
@@ -94,25 +79,14 @@ Audit log entries related to this agent’s views/actions (where implemented).
 
 Centralized audit/activity view across the system.
 
-![Activity log](docs/assets/sentinel/activity-log.jpg)
-
 ### Users
 
 Manage dashboard users and roles (admin-only).
-
-![Users](docs/assets/sentinel/settings-users.jpg)
 
 ### Settings: retention & storage
 
 Configure retention policies and see database/storage usage.
 
-![Retention & storage](docs/assets/sentinel/settings-retention-storage.jpg)
-
 ### Notifications configuration
 
 Create agent groups and alert rules.
-
-![Agent groups](docs/assets/sentinel/notifications-agent-groups.jpg)
-
-![Edit alert rule](docs/assets/sentinel/notifications-alert-rule-edit.jpg)
-

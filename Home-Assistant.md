@@ -4,7 +4,7 @@ Sentinel can send alert-rule matches to Home Assistant as a **custom event**, wh
 
 ## 1) Configure Sentinel server → Home Assistant
 
-Set these environment variables on the **Sentinel server** (see `env.example` in the main repo):
+Set these environment variables on the **Sentinel server** (see **[Configuration](Configuration)** and **[Environment template](Environment-template)**):
 
 - `HOME_ASSISTANT_URL`: Base URL of your HA instance, e.g. `https://homeassistant.local:8123`
 - `HOME_ASSISTANT_ACCESS_TOKEN`: Long-lived access token (Home Assistant → Profile → Security)

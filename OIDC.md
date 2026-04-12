@@ -7,8 +7,7 @@ When OIDC is configured, the dashboard UI will show an OIDC login option in addi
 
 Set these on the `sentinel-server` container (or the Rust server process):
 
-> [!NOTE]
-> OIDC settings are read from the plain `OIDC_*` environment variables (not `OIDC_*_FILE` secrets).
+> **Note:** OIDC settings are read from the plain `OIDC_*` environment variables (not `OIDC_*_FILE` secrets).
 
 | Variable | Example | Required | Description |
 |----------|---------|----------|-------------|

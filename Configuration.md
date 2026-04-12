@@ -1,5 +1,7 @@
 # Configuration
 
+**Getting started:** copy **`.env.example`** in the repository root to `.env` and edit the few required variables. **This page** is the full reference for every variable the server and Compose stack understand. For a **long copy-paste template** (all common keys in one block), see **[Environment template](Environment-template)**.
+
 Most values can be read from the environment or from `*_FILE` paths (Docker secrets style), for example `UI_PASSWORD_FILE`, `AGENT_SECRET_FILE`, `DATABASE_URL_FILE`.
 
 Exception: OIDC settings are read from the plain `OIDC_*` environment variables (not `OIDC_*_FILE`).
@@ -24,7 +26,7 @@ Exception: OIDC settings are read from the plain `OIDC_*` environment variables 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ALLOW_INSECURE_DASHBOARD_OPEN` | `false` | If `true`, allows running without `UI_PASSWORD` (insecure). |
+| `ALLOW_INSECURE_DASHBOARD_OPEN` | `false` | If `true`, allows running without bootstrap admin password vars (`ADMIN_PASSWORD` / `UI_PASSWORD`) (insecure). |
 | `ALLOW_INSECURE_AGENT_AUTH` | `false` | If `true`, allows agents without `AGENT_SECRET` (insecure). |
 | `WOL_MIN_INTERVAL_SECS` | `15` | Minimum seconds between Wake-on-LAN per agent (`0` = no throttle). |
 | `ALLOW_REMOTE_SCRIPT_EXECUTION` | `false` | If `true`, enables remote script endpoints (**remote code**). |
@@ -60,7 +62,7 @@ To send alert rule matches into Home Assistant as a custom event:
 
 Sentinel supports dashboard login via OIDC (Authorization Code flow).
 
-The required environment variables are documented in [`OIDC`](OIDC), including:
+The required environment variables are documented on the **[OIDC](OIDC)** page, including:
 
 - `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`
 - optional `OIDC_SCOPES`, `OIDC_ADMIN_GROUP`, `OIDC_OPERATOR_GROUP`
