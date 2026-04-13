@@ -1,8 +1,10 @@
 # Environment template (full reference)
 
-This is a **copy-paste reference** for every variable you might set when running `sentinel-server` outside the minimal Docker quick start. For explanations and defaults, see **[Configuration](Configuration)**.
+The repository’s minimal variables are in **`.env.example`**; copy to **`.env`** and run `docker compose up -d` (see [Deployment](Deployment)).
 
-New deployments should prefer `**ADMIN_PASSWORD`**; `**UI_PASSWORD**` remains as a backward-compatible alias for the bootstrap admin password.
+This page is a **copy-paste reference** for additional keys when running `sentinel-server` outside that minimal set. For explanations and defaults, see **[Configuration](Configuration)**.
+
+New deployments should prefer **`ADMIN_PASSWORD`**; **`UI_PASSWORD`** remains as a backward-compatible alias for the bootstrap admin password.
 
 ```dotenv
 # Required (typical self-hosted)
@@ -55,15 +57,8 @@ CORS_ORIGINS=
 ALLOW_INSECURE_DASHBOARD_OPEN=false
 ALLOW_INSECURE_AGENT_AUTH=false
 
-# Direct port exposure (no reverse proxy). Example: 9000
-# PUBLISH_PORT=
-
-# Traefik integration (enable if using Traefik reverse proxy)
-# TRAEFIK_ENABLE=true
-# TRAEFIK_NETWORK=traefik
-# TRAEFIK_HOST=monitor.example.com
-# TRAEFIK_ENTRYPOINT=websecure
-# TRAEFIK_CERTRESOLVER=cloudflare
+# Traefik: add labels on the server service in your compose override (see wiki Deployment).
+# Typical env additions: ENFORCE_HTTPS=true, PUBLIC_BASE_URL=https://…, SENTINEL_MDNS_PORT=443
 
 # Internet exposure hardening:
 # When true, the server will require `X-Forwarded-Proto: https` on requests
@@ -87,4 +82,3 @@ ENFORCE_HTTPS=true
 # Example: https://sentinel.gladsonsam.com
 # PUBLIC_BASE_URL=
 ```
-

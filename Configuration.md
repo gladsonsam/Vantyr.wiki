@@ -1,6 +1,6 @@
 # Configuration
 
-**Getting started:** copy **`.env.example`** in the repository root to `.env` and edit the few required variables. **This page** is the full reference for every variable the server and Compose stack understand. For a **long copy-paste template** (all common keys in one block), see **[Environment template](Environment-template)**.
+**Getting started:** copy **`.env.example`** to **`.env`**, edit the required variables, then `docker compose up -d` (see [Deployment](Deployment)). **This page** is the full reference for every variable the server understands. For a **long copy-paste template** (advanced / non-Compose), see **[Environment template](Environment-template)**.
 
 Most values can be read from the environment or from `*_FILE` paths (Docker secrets style), for example `UI_PASSWORD_FILE`, `AGENT_SECRET_FILE`, `DATABASE_URL_FILE`.
 
@@ -45,18 +45,15 @@ To send alert rule matches into Home Assistant as a custom event:
 | `HOME_ASSISTANT_ACCESS_TOKEN` | *(unset)* | Long-lived access token (Home Assistant Profile → Security) |
 | `HOME_ASSISTANT_EVENT_TYPE` | `sentinel_alert` | Event type posted to `POST /api/events/<event_type>` (must be `[a-z0-9_]+`) |
 | `HOME_ASSISTANT_SKIP_TLS_VERIFY` | `false` | If `true`, disables TLS certificate verification for HA requests (**insecure**) |
-| `PUBLIC_BASE_URL` | *(unset)* | When set, Sentinel includes `dashboard_url` and `dashboard_activity_url` deep-links in the HA event payload |
+| `PUBLIC_BASE_URL` | *(unset)* | When set, used for mDNS / agent discovery (HTTPS or HTTP base URL), Home Assistant deep links, and related hints. Use a **LAN-reachable** host for mDNS (not `localhost`). |
+| `SENTINEL_MDNS_WSS_URL` | *(unset)* | Optional explicit `wss://…/ws/agent` for mDNS TXT when you do not want derivation from `PUBLIC_BASE_URL`. |
+| `SENTINEL_MDNS_PORT` | listen port | Advertised SRV port for `_sentinel._tcp` (e.g. `443` when TLS terminates on 443). |
+| `SENTINEL_MDNS_ADDRESSES` | *(auto)* | Comma-separated IPs for mDNS A/AAAA if auto-detection picks the wrong interface. |
+| `SENTINEL_MDNS` / `SENTINEL_MDNS_DISABLE` | on | Set `SENTINEL_MDNS=0` or `SENTINEL_MDNS_DISABLE=1` to disable mDNS advertisement. |
 
-## Docker Compose (from `docker-compose.yml`)
+## Docker Compose (`docker-compose.yml`)
 
-| Variable | Description |
-|----------|-------------|
-| `PUBLISH_PORT` | Host port mapped to container `9000`. Unset if only Traefik exposes the service. |
-| `TRAEFIK_ENABLE` | `true` to apply Traefik labels. |
-| `TRAEFIK_HOST` | Hostname for the Traefik router. |
-| `TRAEFIK_NETWORK` | External network name (default `traefik`). |
-| `TRAEFIK_ENTRYPOINT` | Entry point (default `websecure`). |
-| `TRAEFIK_CERTRESOLVER` | Certificate resolver (default `cloudflare`). |
+The committed compose file uses **host networking** on Linux for `server` and does **not** map `9000` via `ports:`. Optional Traefik labels and variables (`TRAEFIK_HOST`, `TRAEFIK_ENTRYPOINT`, etc.) are **not** in the repo file; add them locally if you use Traefik (see [Deployment](Deployment) → Traefik + mDNS).
 
 ## OpenID Connect (OIDC) / SSO
 

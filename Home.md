@@ -8,7 +8,7 @@ Sentinel is a lightweight, self-hosted monitoring stack: a Rust server with a bu
 
 | Page | Contents |
 |------|----------|
-| [Deployment](Deployment) | Docker Compose (default file in repo; build + Traefik snippets here), health checks |
+| [Deployment](Deployment) | Docker Compose, `.env.example` / `.env`, mDNS, Traefik/TLS, health checks |
 | [Configuration](Configuration) | Environment variables (server, security, Compose) |
 | [Environment template](Environment-template) | Full `.env`-style block for advanced / non-Compose setups |
 | [Security](Security) | Vulnerability reporting, safe harbor, operator hardening |
@@ -30,4 +30,4 @@ The Docker image builds the frontend; you do not run Node in production for the 
 
 ## Repository
 
-Source code, `README` (with screenshots), `SECURITY.md`, `docker-compose.yml`, and `.env.example` live in the **[main Sentinel repository](https://github.com/gladsonsam/Sentinel)**. This wiki holds the extended operational guide, the full environment template page, and the [Features](Features) walkthrough (screenshots in `images/`).
+Source code, `README` (with screenshots), `SECURITY.md`, `docker-compose.yml`, and **`.env.example`** live in the **[main Sentinel repository](https://github.com/gladsonsam/Sentinel)**. This wiki holds the extended operational guide, the full environment template page, and the [Features](Features) walkthrough (screenshots in `images/`).
