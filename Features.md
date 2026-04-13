@@ -1,6 +1,6 @@
 # Features
 
-This page walks through Sentinel’s UI *by tab*. Embedded screenshots use **GitHub Wiki** paths (`images/…`) relative to the wiki repository root. Add new screenshot files only under the `images/` folder next to the wiki pages so `![alt](images/name.jpg)` keeps resolving.
+This page walks through Sentinel’s UI *by tab*.
 
 > **Warning:** Sentinel includes powerful monitoring and remote-control capabilities. Use only on machines you own/manage, and only in environments where you’ve handled consent, privacy, and security requirements.
 
