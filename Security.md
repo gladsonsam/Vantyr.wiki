@@ -1,6 +1,6 @@
 # Security policy
 
-The same policy is committed in the repository as [`SECURITY.md`](https://github.com/gladsonsam/Sentinel/blob/main/SECURITY.md) (GitHub Security Advisories link there).
+The same policy is committed in the repository as `[SECURITY.md](https://github.com/gladsonsam/Sentinel/blob/main/SECURITY.md)` (GitHub Security Advisories link there).
 
 Sentinel is a lightweight, self-hosted monitoring system. It includes sensitive capabilities (screen streaming, activity/window/URL tracking, remote control, and related telemetry). Please treat potential security issues seriously and report them responsibly.
 

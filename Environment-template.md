@@ -1,10 +1,10 @@
 # Environment template (full reference)
 
-The repository’s minimal variables are in **`.env.example`**; copy to **`.env`** and run `docker compose up -d` (see [Deployment](Deployment)).
+The repository’s minimal variables are in `**.env.example**`; copy to `**.env**` and run `docker compose up -d` (see [Deployment](Deployment)).
 
 This page is a **copy-paste reference** for additional keys when running `sentinel-server` outside that minimal set. For explanations and defaults, see **[Configuration](Configuration)**.
 
-New deployments should prefer **`ADMIN_PASSWORD`**; **`UI_PASSWORD`** remains as a backward-compatible alias for the bootstrap admin password.
+New deployments should prefer `**ADMIN_PASSWORD`**; `**UI_PASSWORD`** remains as a backward-compatible alias for the bootstrap admin password.
 
 ```dotenv
 # Required (typical self-hosted)
@@ -81,4 +81,14 @@ ENFORCE_HTTPS=true
 # (e.g. Home Assistant event payload fields `dashboard_url` / `dashboard_activity_url`).
 # Example: https://sentinel.gladsonsam.com
 # PUBLIC_BASE_URL=
+
+# ── Integration API (optional) ────────────────────────────────────────────────
+# When set, GET /api/integration/agents/live requires:
+#   Authorization: Bearer <INTEGRATION_API_TOKEN>
+# INTEGRATION_API_TOKEN=
+
+# ── Scheduler (app/internet/script schedules) ───────────────────────────────
+# IANA timezone name for cron-style evaluation on the server (default UTC).
+# SCHEDULER_TIMEZONE=UTC
 ```
+

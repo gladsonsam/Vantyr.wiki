@@ -2,55 +2,83 @@
 
 ## Dashboard
 
-1. **Sign in** with the bootstrap admin password (`ADMIN_PASSWORD` or legacy `UI_PASSWORD`) (the UI calls `POST /api/login`).
-2. **Overview** lists agents; open one for detail views.
-3. **Per-agent** views can include window focus, keystroke sessions, URLs, activity timelines, screen (MJPEG / still), software inventory, files, scripts (if enabled on the server), and agent settings (e.g. retention).
-4. **Global settings** may cover retention, storage, audit review, and related options.
-5. **Audit** lists operator actions where implemented.
+1. **Sign in** with the bootstrap admin password (`ADMIN_PASSWORD` or legacy `UI_PASSWORD`). The UI calls `POST /api/login` and receives a **CSRF token** for mutating requests.
+2. **Overview** lists agents; open one for per-agent tabs (see [Features](Features)).
+3. **Rules** (`/rules`) centralizes alert rules, app blocking, internet access rules, scheduled scripts, and a cross-agent **Events** feed.
+4. **Settings** (`/settings`) covers global retention, storage, URL categorization, agent enrollment tokens, and related admin options.
+5. **Audit / activity log** (where exposed in the UI) records operator actions.
 
-Remote script execution is **off** unless `ALLOW_REMOTE_SCRIPT_EXECUTION=true` on the server. Enabling it is effectively **arbitrary code execution** on monitored machines.
+**Remote script execution** (ad-hoc scripts on an agent, or scheduled scripts) is **off** unless `ALLOW_REMOTE_SCRIPT_EXECUTION=true` on the server. Turning it on is effectively **arbitrary code execution** on monitored machines — use only in trusted environments.
+
+### Roles
+
+Dashboard users have a **role** (`admin`, `operator`, or `viewer`). Over the viewer WebSocket (`/ws/view`), only **operator** and **admin** users may send remote-control messages; **viewer** users receive telemetry only.
+
+---
 
 ## Windows agent
 
-### What to configure
+### Connection URL
 
-- **WebSocket URL** including path `/ws/agent`, for example:
-  - `wss://192.168.1.10:9000/ws/agent`
-  - `wss://monitor.example.com/ws/agent`
-- The agent refuses `ws://` URLs and requires `wss://` (TLS).
-- **Display name** (defaults to Windows `COMPUTERNAME`).
-- **Shared secret** matching server `AGENT_SECRET`. On the agent this is the **agent password** / environment variable **`AGENT_PASSWORD`** (the client does not use the name `AGENT_SECRET`).
+Configure a **WebSocket URL** that includes the path `**/ws/agent`**, for example:
 
-The agent sends `?name=<name>&secret=<secret>` on the WebSocket URL when a secret is set.
+- `wss://192.168.1.10:9000/ws/agent`
+- `wss://monitor.example.com/ws/agent`
 
-### Settings window (default)
+The agent **refuses plain `ws://`** and requires `**wss://**` (TLS). This is enforced in `agent/src/main.rs` so accidental cleartext exposure is blocked.
 
-Configure server URL, name, and secret in the agent settings window. The agent runs without a normal taskbar entry; the window is hidden until you open it with the global hotkey **Ctrl+Shift+F12**.
+### Authentication: shared secret vs enrollment
 
-Closing the window hides it (it does not terminate the process). Only **Exit Agent** terminates.
+The server can authenticate agents in two ways (see startup logs in `server/src/main.rs`):
 
-Settings are stored under `%LOCALAPPDATA%\sentinel\config.dat` (DPAPI-encrypted).
 
-### Headless / automation
+| Server configuration                                                      | Agent behavior                                                                                                                                        |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `**AGENT_SECRET` set**                                                    | Agents send `?name=…&secret=…` matching the shared secret (agent field `**AGENT_PASSWORD**` / stored password in config).                             |
+| `**AGENT_SECRET` unset** (and `ALLOW_INSECURE_AGENT_AUTH` is not enabled) | **Per-device tokens** only. Admins create **enrollment codes** in the dashboard; the agent exchanges a code for a token via `POST /api/agent/enroll`. |
 
-Non-empty environment variables override saved config:
 
-| Variable | Purpose |
-|----------|---------|
-| `AGENT_SERVER_URL` | Base WebSocket URL including `/ws/agent` (query string added by the agent). |
-| `AGENT_NAME` | Agent display name. |
-| `AGENT_PASSWORD` | Must match server `AGENT_SECRET`. |
+You can use `**AGENT_SECRET**` for a simple shared password across all agents, or rely on **enrollment** for per-machine tokens without sharing one global secret.
+
+### Display name
+
+Defaults to the Windows `**COMPUTERNAME**` environment variable unless overridden.
+
+### Settings UI (default)
+
+Configure server URL, name, and secret in the agent settings window. The process runs without a normal taskbar entry; open the window with the global hotkey **Ctrl+Shift+F12**.
+
+Closing the window **hides** it (the service keeps running). Use **Exit Agent** to terminate.
+
+### Config file location
+
+The Windows agent stores settings in `**%ProgramData%\Sentinel\config.dat**`. The file is **DPAPI**-encrypted at machine scope (see `agent/src/config.rs` in the repo). The agent does not use `%LOCALAPPDATA%` for this file.
+
+### Enrollment file (optional)
+
+To adopt a machine **without** typing the enrollment code in the UI, place a plaintext `enroll.json` under `%ProgramData%\Sentinel\` on Windows with the **six-digit code** from the dashboard. On startup the agent calls `**POST /api/agent/enroll`**, receives a **per-device** WebSocket token, writes `config.dat`, and **deletes** `enroll.json`.
+
+### Headless / automation overrides
+
+Non-empty environment variables override saved disk config:
+
+
+| Variable           | Purpose                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `AGENT_SERVER_URL` | Full WebSocket URL including `/ws/agent` (query parameters for name/secret are appended by the agent as needed). |
+| `AGENT_NAME`       | Agent display name.                                                                                              |
+| `AGENT_PASSWORD`   | Must match server `AGENT_SECRET` when using shared-secret mode, or stores the per-device token after enrollment. |
+
 
 Also useful:
 
-- `--no-ui` or `AGENT_NO_UI`
-- `--show-ui` or `AGENT_SHOW_UI`
-- `AGENT_LOG_FILE`
-- `RUST_LOG`
+- `--no-ui` or `AGENT_NO_UI` — run without the settings window.
+- `--show-ui` or `AGENT_SHOW_UI` — force UI when needed.
+- `AGENT_LOG_FILE`, `RUST_LOG` — logging.
 
-### Build
+### Build (Windows target)
 
-From the `agent/` directory:
+From the `agent/` directory (example using **cargo-xwin** from Linux):
 
 ```bash
 cd agent
@@ -59,10 +87,12 @@ cargo xwin build --release
 
 Output path depends on the target (e.g. `target/x86_64-pc-windows-msvc/release/sentinel-agent.exe`).
 
+---
+
 ## HTTPS, cookies, and reverse proxies
 
-- **TLS termination at a proxy**: The proxy should send `X-Forwarded-Proto: https`. Then `ENFORCE_HTTPS=true` is appropriate, and session cookies can use secure settings when login is seen as HTTPS.
-- For WebSocket upgrades, the proxy may set `X-Forwarded-Proto: wss` (Sentinel treats `wss` as TLS).
-- **Plain HTTP only**: Set `ENFORCE_HTTPS=false`. Do not force `COOKIE_SECURE=true` unless the browser really uses HTTPS to the origin.
+- **TLS at a reverse proxy:** Configure the proxy to send `**X-Forwarded-Proto: https`**. Then `ENFORCE_HTTPS=true` is appropriate, and session cookies can use secure settings when the request is treated as HTTPS.
+- **WebSocket upgrades:** The proxy may send `**X-Forwarded-Proto: wss`** for upgrade requests; Sentinel treats `wss` like TLS for enforcement purposes.
+- **Plain HTTP only:** Set `**ENFORCE_HTTPS=false`**. Avoid forcing `**COOKIE_SECURE=true`** unless browsers actually connect over HTTPS to the dashboard origin.
 
-For agents, the WebSocket URL must be **`wss://`** (TLS). Even if the dashboard runs on plain HTTP, ensure TLS exists for `/ws/agent`.
+**Agents** must still use `**wss://`** to the server host even when the dashboard is served over plain HTTP on a lab network — terminate TLS for the **same host** (or a dedicated TLS endpoint) that agents use for WebSockets.
