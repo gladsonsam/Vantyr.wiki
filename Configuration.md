@@ -1,100 +1,181 @@
 # Configuration
 
-**Getting started:** copy `**.env.example`** to `**.env`**, edit the required variables, then `docker compose up -d` (see [Deployment](Deployment)). **This page** is the reference for server environment variables. For a **long copy-paste template** (advanced / non-Compose), see **[Environment template](Environment-template)**.
+Vantyr is configured entirely through **environment variables** (Docker Compose / `.env`). This page is the complete, grouped reference for every variable the server reads.
 
-Most values can be read from the environment or from `***_FILE`** paths (Docker secrets style), for example `UI_PASSWORD_FILE`, `AGENT_SECRET_FILE`, `DATABASE_URL_FILE`.
+**Getting started:** copy `.env.example` to `.env`, set the two required secrets (`POSTGRES_PASSWORD` and `ADMIN_PASSWORD`), then `docker compose up -d` (see [Deployment](Deployment)). Everything else has a safe default. For a long, copy-pasteable `.env` block (advanced / non-Compose), see **[Environment template](Environment-template)**.
 
-**Exceptions:** OIDC settings use plain `**OIDC_*`** variables only (not `OIDC_*_FILE`).
+**Secret files (`*_FILE`):** every variable resolved through `read_env_or_file` can instead be read from a file by appending `_FILE` and pointing it at a path (Docker/Compose secrets). The file's contents are used verbatim (trimmed). For example:
 
-Implementation reference: validated pool/retention/metrics settings live in `**server/src/config.rs`**; bootstrap, agent auth, scheduler timezone, and integration token are wired in `**server/src/main.rs`**.
+```bash
+ADMIN_PASSWORD_FILE=/run/secrets/admin_password
+DATABASE_URL_FILE=/run/secrets/database_url
+OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+```
 
----
+Variables that support the `_FILE` variant are marked **`_FILE`** in the tables below. OIDC and Home Assistant variables are read with plain `env::var` and do **not** currently support `_FILE`.
 
-## Server (core)
+**Ground truth:** validated listener/pool/retention/metrics/rate-limit settings live in `server/src/config.rs` (`ServerConfig::from_env`, fail-fast). Bootstrap admin, remote-script switch, scheduler timezone, integration token, OIDC, Home Assistant, and mDNS are wired in `server/src/main.rs`, `oidc.rs`, `notify/home_assistant.rs`, and `mdns_broadcast.rs`.
 
-
-| Variable         | Default                                             | Description                                                                                                                                                                                                                                                                                           |
-| ---------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`   | `postgres://monitor:monitor@localhost:5432/monitor` | PostgreSQL URL. In Compose, the compose file sets this to the `db` service.                                                                                                                                                                                                                           |
-| `LISTEN_ADDR`    | `0.0.0.0:9000`                                      | Bind address for HTTP and WebSocket.                                                                                                                                                                                                                                                                  |
-| `STATIC_DIR`     | `./static`                                          | Built dashboard files (`/app/static` in Docker).                                                                                                                                                                                                                                                      |
-| `UI_PASSWORD`    | *(unset)*                                           | **Bootstrap admin password** for the first dashboard user when the DB has zero users (backward-compatible alias for `ADMIN_PASSWORD`). After bootstrap, passwords live in Postgres — changing `UI_PASSWORD` does not reset existing users.                                                            |
-| `ADMIN_USERNAME` | `admin`                                             | Username for the default bootstrap admin (only when there are zero dashboard users).                                                                                                                                                                                                                  |
-| `ADMIN_PASSWORD` | *(unset)*                                           | Bootstrap admin password. If unset, `UI_PASSWORD` is used as a fallback.                                                                                                                                                                                                                              |
-| `AGENT_SECRET`   | *(unset)*                                           | If set, agents using **shared-secret mode** must send this value as the `secret` query parameter. If unset and `ALLOW_INSECURE_AGENT_AUTH` is not `true`, the server expects **per-device tokens** from **agent enrollment** (six-digit codes / `POST /api/agent/enroll`) instead of a global secret. |
-| `RUST_LOG`       | `info`                                              | [Tracing](https://docs.rs/tracing-subscriber/) log filter.                                                                                                                                                                                                                                            |
-| `ENFORCE_HTTPS`  | `true`                                              | When `true`, requests (except `/healthz`, `/readyz`, `/metrics`) need `X-Forwarded-Proto: https` or `wss`. Set `false` for plain HTTP without a proxy. The committed `**.env.example`** sets `false` for easy local Docker.                                                                           |
-| `CORS_ORIGINS`   | *(empty)*                                           | Comma-separated browser origins. Empty means permissive CORS.                                                                                                                                                                                                                                         |
-| `COOKIE_SECURE`  | *(see server)*                                      | Session cookies use `Secure` when this is true **or** `X-Forwarded-Proto` is `https`. For plain HTTP, avoid forcing `COOKIE_SECURE=true`.                                                                                                                                                             |
-
+> **HIGH-RISK variables** are flagged with ⚠️ — they relax security defaults and should stay at their defaults unless you understand the consequences.
 
 ---
 
-## Server (pool, retention, observability)
+## Required
 
-
-| Variable                            | Default   | Description                                                                                                         |
-| ----------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------- |
-| `POOL_MAX_CONNECTIONS`              | `20`      | SQLx connection pool size (1–200).                                                                                  |
-| `RETENTION_INTERVAL_SECS`           | `3600`    | How often the background retention job runs (minimum 60).                                                           |
-| `ALERT_EVENT_RETENTION_DAYS`        | *(unset)* | When set, delete alert rule events (and related screenshot blobs) older than this many days.                        |
-| `SOFTWARE_INVENTORY_RETENTION_DAYS` | *(unset)* | When set, prune old software inventory rows by capture time.                                                        |
-| `METRICS_ENABLED`                   | `true`    | Expose Prometheus metrics at `**GET /metrics`**.                                                                    |
-| `LOG_JSON`                          | `false`   | Emit structured JSON logs (useful for Loki/ELK).                                                                    |
-| `API_RATE_LIMIT_PER_SECOND`         | `0`       | When > 0, rate-limits authenticated `**/api/*`** traffic per client IP (burst scales with the limit). `0` disables. |
-
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `POSTGRES_PASSWORD` | *(required)* | Postgres password; Compose builds `DATABASE_URL` from the `POSTGRES_*` vars. | Generate with `openssl rand -base64 24`. **`_FILE`** |
+| `ADMIN_PASSWORD` | *(required in release)* | Bootstrap admin password for the first dashboard user (created only when the DB has zero users). | Server refuses to start in release builds without this (or `UI_PASSWORD`). **`_FILE`** |
 
 ---
 
-## Server (optional behaviour)
+## Database
 
-
-| Variable                        | Default   | Description                                                                                                                              |
-| ------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `ALLOW_INSECURE_DASHBOARD_OPEN` | `false`   | If `true`, allows running without bootstrap admin password vars (`ADMIN_PASSWORD` / `UI_PASSWORD`) (**insecure**).                       |
-| `ALLOW_INSECURE_AGENT_AUTH`     | `false`   | If `true`, allows agent WebSocket connections **without** a shared secret or enrolled token (**insecure**).                              |
-| `WOL_MIN_INTERVAL_SECS`         | `15`      | Minimum seconds between Wake-on-LAN per agent (`0` = no throttle).                                                                       |
-| `ALLOW_REMOTE_SCRIPT_EXECUTION` | `false`   | If `true`, enables remote script execution APIs (**remote code** on endpoints).                                                          |
-| `SCHEDULER_TIMEZONE`            | `UTC`     | IANA timezone for server-side schedules (app block / internet block / scheduled scripts), e.g. `Europe/Berlin`. Parsed with `chrono-tz`. |
-| `INTEGRATION_API_TOKEN`         | *(unset)* | If set, enables `**GET /api/integration/agents/live`** with `Authorization: Bearer <token>`.                                             |
-| `EXPOSE_INTERNAL_ERRORS`        | `false`   | If `true`, JSON 500 responses may include internal error text.                                                                           |
-| `LOG_FORCE_COLOR`               | —         | `1` or `true` for ANSI logs when stderr is not a TTY (e.g. Docker).                                                                      |
-| `NO_COLOR`                      | —         | If set, disables ANSI in logs.                                                                                                           |
-
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `POSTGRES_DB` | `monitor` | Database name used by the bundled Compose Postgres. | Compose only. |
+| `POSTGRES_USER` | `monitor` | Database user used by the bundled Compose Postgres. | Compose only. |
+| `DATABASE_URL` | `postgres://monitor:monitor@localhost:5432/monitor` | Full PostgreSQL connection string. Must start with `postgres://` or `postgresql://` (validated; fail-fast). | Set directly only when **not** using the bundled Compose Postgres. **`_FILE`** |
 
 ---
 
-## External notifications (Home Assistant)
+## Admin bootstrap
 
-To send alert rule matches into Home Assistant as a custom event:
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `ADMIN_USERNAME` | `admin` | Username for the bootstrap admin (only when there are zero dashboard users). | **`_FILE`** |
+| `UI_PASSWORD` | *(unset)* | Legacy alias for `ADMIN_PASSWORD`; used only when `ADMIN_PASSWORD` is unset. | Prefer `ADMIN_PASSWORD` for new deployments. **`_FILE`** |
+| `ALLOW_INSECURE_DASHBOARD_OPEN` ⚠️ | `false` | If `true`, lets the dashboard run with **no users at all** (no bootstrap password required). | **HIGH RISK** — leave unset. **`_FILE`** |
 
-
-| Variable                                  | Default          | Description                                                                                                                                            |
-| ----------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `HOME_ASSISTANT_URL`                      | *(unset)*        | Home Assistant base URL, e.g. `https://homeassistant.local:8123`                                                                                       |
-| `HOME_ASSISTANT_ACCESS_TOKEN`             | *(unset)*        | Long-lived access token (Home Assistant Profile → Security)                                                                                            |
-| `HOME_ASSISTANT_EVENT_TYPE`               | `sentinel_alert` | Event type posted to `POST /api/events/<event_type>` (must be `[a-z0-9_]+`)                                                                            |
-| `HOME_ASSISTANT_SKIP_TLS_VERIFY`          | `false`          | If `true`, disables TLS certificate verification for HA requests (**insecure**)                                                                        |
-| `PUBLIC_BASE_URL`                         | *(unset)*        | When set, used for mDNS / agent discovery hints, Home Assistant deep links, and related URLs. Use a **LAN-reachable** host for mDNS (not `localhost`). |
-| `SENTINEL_MDNS_WSS_URL`                   | *(unset)*        | Optional explicit `wss://…/ws/agent` for mDNS TXT when you do not want derivation from `PUBLIC_BASE_URL`.                                              |
-| `SENTINEL_MDNS_PORT`                      | listen port      | Advertised SRV port for `_sentinel._tcp` (e.g. `443` when TLS terminates on 443).                                                                      |
-| `SENTINEL_MDNS_ADDRESSES`                 | *(auto)*         | Comma-separated IPs for mDNS A/AAAA if auto-detection picks the wrong interface.                                                                       |
-| `SENTINEL_MDNS` / `SENTINEL_MDNS_DISABLE` | on               | Set `SENTINEL_MDNS=0` or `SENTINEL_MDNS_DISABLE=1` to disable mDNS advertisement.                                                                      |
-
+> After bootstrap, all users live in Postgres. Changing these vars does **not** reset existing users.
 
 ---
 
-## Docker Compose (`docker-compose.yml`)
+## Listener / static / pool
 
-The committed compose file uses **host networking** on Linux for `server` and does **not** map `9000` via `ports:`. Optional Traefik **labels** are **not** in the repo file; add them locally if you use Traefik (see [Deployment](Deployment) → Traefik + mDNS).
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `LISTEN_ADDR` | `0.0.0.0:9000` | Bind address for HTTP + WebSocket. Parsed as a socket address (fail-fast). | **`_FILE`** |
+| `STATIC_DIR` | `./static` | Directory of the built dashboard SPA. | Docker image sets this to `/app/static`. **`_FILE`** |
+| `POOL_MAX_CONNECTIONS` | `20` | SQLx connection pool size. Validated to **1–200** (fail-fast). | **`_FILE`** |
+| `PUBLIC_BASE_URL` | *(unset)* | Absolute base URL of this server. Used for mDNS advertisement, OIDC redirects, and external deep links (e.g. Home Assistant payloads). | Use a **LAN/internet-reachable** host, not `localhost`. **`_FILE`** |
 
 ---
 
-## OpenID Connect (OIDC) / SSO
+## Security · TLS / cookies / CORS / proxy
 
-Sentinel supports dashboard login via OIDC (Authorization Code flow).
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `ENFORCE_HTTPS` | `true` *(in code)* | When `true`, all requests except `/healthz`, `/readyz`, `/metrics` must arrive with `X-Forwarded-Proto: https` (or `wss`), else **426 Upgrade Required**. | `.env.example` ships `false` so the plain-HTTP quick start works. Put Vantyr behind a TLS-terminating proxy that forwards `X-Forwarded-Proto`, then set `true`. |
+| `COOKIE_SECURE` | *(auto)* | Forces the session cookie's `Secure` flag on. Otherwise auto-detected from TLS / `X-Forwarded-Proto: https`. | Don't force `true` on plain HTTP — the browser will drop the cookie. |
+| `CORS_ORIGINS` | *(empty)* | Comma-separated browser origins allowed to call the API. Empty = no CORS headers emitted (same-origin only). | Set explicitly in production, e.g. `https://dashboard.example.com`. Enables credentialed CORS for the listed origins. |
+| `TRUSTED_PROXY_CIDRS` | *(empty)* | Comma-separated CIDRs/IPs of reverse proxies whose `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` are trusted for login rate limiting and lockout. Empty trusts nobody and keys on the direct TCP peer. Invalid entries fail-fast. | Set this when behind nginx/Caddy/Traefik, e.g. `10.0.0.0/8,172.16.0.0/12`. **`_FILE`** |
 
-The required environment variables are documented on the **[OIDC](OIDC)** page, including:
+See **[Security](Security)** for the full hardening checklist.
 
-- `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URL`
-- optional `OIDC_SCOPES`, `OIDC_ADMIN_GROUP`, `OIDC_OPERATOR_GROUP`
+---
+
+## Data retention (background prune job)
+
+The retention task periodically prunes auxiliary tables. Per-agent / global **telemetry** retention is configured in the dashboard, not here.
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `RETENTION_INTERVAL_SECS` | `3600` | How often the prune task runs (seconds). Minimum **60** (fail-fast). | **`_FILE`** |
+| `ALERT_EVENT_RETENTION_DAYS` | *(unset = keep forever)* | Delete `alert_rule_events` older than N days. Also reclaims alert screenshot blobs via FK cascade. Must be ≥ 1 when set. | **`_FILE`** |
+| `SOFTWARE_INVENTORY_RETENTION_DAYS` | *(unset = keep forever)* | Delete `agent_software` rows by `captured_at` older than N days. Must be ≥ 1 when set. | **`_FILE`** |
+| `SCRIPT_EXECUTION_RETENTION_DAYS` | `90` | Delete `scheduled_script_executions` rows older than N days. This append-only table prunes by default; set `0` to keep forever. Must be ≥ 0. | **`_FILE`** |
+| `METRICS_RETENTION_DAYS` | `90` | Delete `agent_metrics` (CPU/mem/disk health history, ~1 sample/min/agent) older than N days. Append-only; set `0` to keep forever. Must be ≥ 0. | **`_FILE`** |
+
+---
+
+## Remote script execution
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `ALLOW_REMOTE_SCRIPT_EXECUTION` ⚠️ | `false` | Master kill-switch for running PowerShell/cmd on agents from the dashboard (ad-hoc runs, scheduled scripts, manual "run now"). | **HIGH RISK** — enabling allows remote code execution on every connected endpoint. Default off. **`_FILE`** |
+
+---
+
+## Scheduler
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `SCHEDULER_TIMEZONE` | `UTC` | IANA timezone for evaluating scheduled-script / app-block / internet-block fire times, e.g. `Asia/Kuala_Lumpur`. Parsed with `chrono-tz`; falls back to UTC if unparseable. | **`_FILE`** |
+
+---
+
+## Rate limiting
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `API_RATE_LIMIT_PER_SECOND` | `0` *(off)* | Max requests/second per client IP across dashboard + API. `0` disables. | Suggested 50–200 in production. **`_FILE`** |
+| `WOL_MIN_INTERVAL_SECS` | `15` | Minimum seconds between Wake-on-LAN packets per agent. `0` disables the throttle. | |
+
+> Per-IP keying for rate limiting respects `TRUSTED_PROXY_CIDRS` (see Security above).
+
+---
+
+## Observability / logging
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `METRICS_ENABLED` | `true` | Expose Prometheus metrics at `GET /metrics`. | Endpoint is exempt from `ENFORCE_HTTPS`. **`_FILE`** |
+| `LOG_JSON` | `false` | Emit logs as JSON lines (Loki/ELK). `false` = compact human-readable. | **`_FILE`** |
+| `RUST_LOG` | `info` | `tracing-subscriber` log filter, e.g. `info,vantyr_server=debug`. | |
+| `EXPOSE_INTERNAL_ERRORS` ⚠️ | `false` | If `true`, JSON 500 responses include internal error detail. | **HIGH RISK** — debugging only; never in production. |
+| `NO_COLOR` | *(unset)* | If set, disables ANSI color in logs. | |
+| `LOG_FORCE_COLOR` | *(unset)* | `1`/`true` forces ANSI color even when stderr is not a TTY (e.g. Docker). | |
+
+Health endpoints: `/healthz`, `/readyz`, `/metrics` — all exempt from `ENFORCE_HTTPS`.
+
+---
+
+## OIDC / SSO (optional)
+
+Set the four **core** values to enable "Sign in with SSO" (Authorization Code flow). See **[OIDC](OIDC)** for IdP setup. These read with plain `env::var` (`OIDC_CLIENT_SECRET` additionally supports `_FILE`).
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `OIDC_ISSUER_URL` | *(unset)* | IdP issuer URL (discovery base). Required to enable OIDC. | |
+| `OIDC_CLIENT_ID` | *(unset)* | OAuth client ID. Required. | |
+| `OIDC_CLIENT_SECRET` | *(unset)* | OAuth client secret. Required. | **`_FILE`** |
+| `OIDC_REDIRECT_URL` | *(unset)* | Callback URL, e.g. `https://vantyr.example.com/api/auth/oidc/callback`. Required. | |
+| `OIDC_SCOPES` | `openid profile email` | Space-separated scopes requested. | |
+| `OIDC_ADMIN_GROUP` | *(unset)* | IdP group claim that maps a login to the **admin** role. | |
+| `OIDC_OPERATOR_GROUP` | *(unset)* | IdP group claim that maps a login to the **operator** role. | |
+| `OIDC_ALLOWED_GROUPS` | *(unset = open provisioning)* | Comma/space-separated groups. When set, a login is provisioned only if the token's groups intersect this set. | Empty means any successful IdP login creates a local user. |
+
+---
+
+## Integrations / notifications (optional)
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `INTEGRATION_API_TOKEN` | *(unset)* | Bearer token enabling `GET /api/integration/agents/live` (`Authorization: Bearer <token>`) for your own scripts/tools. | **`_FILE`** |
+| `HOME_ASSISTANT_URL` | *(unset)* | Home Assistant base URL, e.g. `https://homeassistant.local:8123`. Setting URL + token enables firing an HA event on alert-rule matches. | |
+| `HOME_ASSISTANT_ACCESS_TOKEN` | *(unset)* | Long-lived access token (HA Profile → Security). | |
+| `HOME_ASSISTANT_EVENT_TYPE` | `vantyr_alert` | Event type fired into HA on alert matches. Must match `[a-z0-9_]+`. | |
+| `HOME_ASSISTANT_SKIP_TLS_VERIFY` ⚠️ | `false` | If `true`, disables TLS certificate verification for HA requests. | **HIGH RISK** — only for self-signed HA in dev. |
+
+---
+
+## mDNS / LAN auto-discovery (optional)
+
+By default the server advertises `_vantyr._tcp` on the LAN so agents can auto-discover it, **as long as** a WSS URL can be resolved (from `VANTYR_MDNS_WSS_URL` or `PUBLIC_BASE_URL`). Without either, advertisement is skipped (warning logged).
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
+| `VANTYR_MDNS_WSS_URL` | *(derived)* | Explicit `wss://host:port/ws/agent` advertised in the mDNS TXT record. Must start with `wss://`. | If unset, derived from `PUBLIC_BASE_URL`. |
+| `VANTYR_MDNS_ADDRESSES` | *(auto)* | Comma-separated IPs for the mDNS A/AAAA records, e.g. `192.168.1.10`. | Override when auto-detection picks the wrong NIC. |
+| `VANTYR_MDNS_PORT` | *(listen port)* | Advertised SRV port; set to e.g. `443` when TLS terminates on the proxy. | |
+| `VANTYR_MDNS` | `on` | Set to `0`/`false`/`off`/`no` to disable mDNS advertisement. | |
+| `VANTYR_MDNS_DISABLE` | *(unset)* | Set to `1`/`true` to disable mDNS advertisement (alternative to `VANTYR_MDNS=0`). | |
+
+---
+
+## Docker Compose notes
+
+The committed `docker-compose.yml` uses **host networking** (`network_mode: host`) for the server and does **not** map `9000` via `ports:`. No TLS/reverse-proxy example ships — for anything beyond localhost/trusted LAN, front Vantyr with Caddy/nginx/Traefik (forwarding `X-Forwarded-Proto`) and set `ENFORCE_HTTPS=true`, `PUBLIC_BASE_URL=https://…`, and `VANTYR_MDNS_PORT=443`. See [Deployment](Deployment).
+
+See also: [Environment template](Environment-template) · [Security](Security) · [OIDC](OIDC) · [Usage](Usage).

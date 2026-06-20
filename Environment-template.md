@@ -1,94 +1,118 @@
 # Environment template (full reference)
 
-The repository’s minimal variables are in `**.env.example**`; copy to `**.env**` and run `docker compose up -d` (see [Deployment](Deployment)).
+A long, copy-pasteable `.env`-style block for advanced / non-Compose setups. Only `POSTGRES_PASSWORD` and `ADMIN_PASSWORD` are required; everything else is shown commented with its default. For per-variable explanations, defaults, and validation rules, see **[Configuration](Configuration)**. To get running fast, see [Deployment](Deployment).
 
-This page is a **copy-paste reference** for additional keys when running `sentinel-server` outside that minimal set. For explanations and defaults, see **[Configuration](Configuration)**.
-
-New deployments should prefer `**ADMIN_PASSWORD`**; `**UI_PASSWORD`** remains as a backward-compatible alias for the bootstrap admin password.
+**Secret files:** any variable resolved through `read_env_or_file` also accepts a `<NAME>_FILE` path (Docker/Compose secrets); the file contents are used verbatim (trimmed). Example: `ADMIN_PASSWORD_FILE=/run/secrets/admin_password`. OIDC and Home Assistant variables do not currently support `_FILE` (except `OIDC_CLIENT_SECRET_FILE`).
 
 ```dotenv
-# Required (typical self-hosted)
-POSTGRES_PASSWORD=replace_me_strong
-ADMIN_PASSWORD=replace_me_strong
-# Legacy alias for bootstrap admin password (optional if ADMIN_PASSWORD is set)
-# UI_PASSWORD=replace_me_strong
-AGENT_SECRET=replace_me_strong
+# ──────────────────────────────────────────────────────────────────────────────
+# Vantyr server configuration (advanced template)
+# Copy to .env and edit. Required: POSTGRES_PASSWORD, ADMIN_PASSWORD.
+# Every value below shows its default (commented) unless required.
+# ──────────────────────────────────────────────────────────────────────────────
 
-# Optional
-POSTGRES_DB=monitor
-POSTGRES_USER=monitor
-RUST_LOG=info
+# ─── Database ─────────────────────────────────────────────────────────────────
+# Generate a strong password, e.g. openssl rand -base64 24
+POSTGRES_PASSWORD=CHANGE_ME_generate_with_openssl_rand_base64_24
+#POSTGRES_DB=monitor
+#POSTGRES_USER=monitor
+# Set DATABASE_URL directly only if NOT using the bundled compose Postgres.
+# Must be a postgres:// or postgresql:// URL (validated, fail-fast).
+#DATABASE_URL=postgres://monitor:monitor@localhost:5432/monitor
 
-# Structured logs (JSON lines) for log pipelines
-LOG_JSON=false
+# ─── Admin bootstrap ──────────────────────────────────────────────────────────
+# Required in release builds (creates the first user when the DB has zero users).
+ADMIN_PASSWORD=CHANGE_ME_generate_with_openssl_rand_base64_24
+#ADMIN_USERNAME=admin
+# Legacy alias, used only if ADMIN_PASSWORD is unset.
+#UI_PASSWORD=
+# ⚠️ HIGH RISK: lets the dashboard run with NO users at all. Leave unset.
+#ALLOW_INSECURE_DASHBOARD_OPEN=false
 
-# Server default configuration
-LISTEN_ADDR=0.0.0.0:9000
-STATIC_DIR=/app/static
+# ─── Listener / static / pool ─────────────────────────────────────────────────
+#LISTEN_ADDR=0.0.0.0:9000
+#STATIC_DIR=./static                 # Docker image sets this to /app/static
+#POOL_MAX_CONNECTIONS=20             # 1–200
+# Absolute base URL; used for mDNS advertisement, OIDC redirects, and deep links.
+#PUBLIC_BASE_URL=https://vantyr.example.com
 
-# SQLx pool size (default 20)
-POOL_MAX_CONNECTIONS=20
+# ─── Security: TLS / cookies / CORS / proxy ───────────────────────────────────
+# ENFORCE_HTTPS defaults to TRUE in code. Set false ONLY for localhost/LAN HTTP.
+# Behind a TLS-terminating proxy that forwards X-Forwarded-Proto, set true.
+#ENFORCE_HTTPS=true
+# Force the session cookie Secure flag (auto-detected from TLS otherwise).
+# Do NOT force true on plain HTTP — the browser will drop the cookie.
+#COOKIE_SECURE=false
+# Comma-separated browser origins allowed to call the API (empty = same-origin).
+#CORS_ORIGINS=https://dashboard.example.com
+# Comma-separated CIDRs/IPs of trusted reverse proxies (X-Forwarded-For / Proto).
+# Empty trusts no proxy and keys on the direct TCP peer. Set behind nginx/Caddy/Traefik.
+#TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.16.0.0/12
 
-# Prometheus metrics at /metrics (default true)
-METRICS_ENABLED=true
+# ─── Data retention (background prune job) ────────────────────────────────────
+#RETENTION_INTERVAL_SECS=3600        # how often the prune task runs (min 60)
+# Omit to keep forever; must be >= 1 when set.
+#ALERT_EVENT_RETENTION_DAYS=         # also reclaims alert screenshot blobs (FK cascade)
+#SOFTWARE_INVENTORY_RETENTION_DAYS=
+# Append-only tables: default ON at 90 days; set 0 to keep forever.
+#SCRIPT_EXECUTION_RETENTION_DAYS=90  # scheduled-script execution history
+#METRICS_RETENTION_DAYS=90           # CPU/mem/disk health-history samples
 
-# Per-IP HTTP rate limit for /api/* (0 = disabled). Suggested: 50–200 in production.
-API_RATE_LIMIT_PER_SECOND=0
+# ─── Remote script execution (HIGH RISK) ──────────────────────────────────────
+# ⚠️ Master kill-switch for running PowerShell/cmd on agents from the dashboard
+#    (ad-hoc, scheduled, manual "run now"). Enabling = remote code on endpoints.
+#ALLOW_REMOTE_SCRIPT_EXECUTION=false
 
-# Retention background job (seconds)
-RETENTION_INTERVAL_SECS=3600
+# ─── Scheduler ────────────────────────────────────────────────────────────────
+# IANA timezone for scheduled fire times (default UTC), e.g. Asia/Kuala_Lumpur.
+#SCHEDULER_TIMEZONE=UTC
 
-# Optional: delete alert-rule events (and screenshots) older than N days (omit = keep forever)
-# ALERT_EVENT_RETENTION_DAYS=365
+# ─── Rate limiting ────────────────────────────────────────────────────────────
+# Max requests/sec per client IP across dashboard + API. 0 disables.
+#API_RATE_LIMIT_PER_SECOND=0         # suggested 50–200 in production
+# Minimum seconds between Wake-on-LAN packets per agent (0 disables throttle).
+#WOL_MIN_INTERVAL_SECS=15
 
-# Optional: delete software inventory rows older than N days by captured_at (omit = keep forever)
-# SOFTWARE_INVENTORY_RETENTION_DAYS=730
+# ─── Observability / logging ──────────────────────────────────────────────────
+#METRICS_ENABLED=true                # expose Prometheus metrics at /metrics
+#LOG_JSON=false                      # JSON log lines (Loki/ELK) vs human-readable
+#RUST_LOG=info
+# ⚠️ Include internal error detail in API responses (debugging only; never prod).
+#EXPOSE_INTERNAL_ERRORS=false
+#NO_COLOR=                           # set to disable ANSI color in logs
+#LOG_FORCE_COLOR=                    # 1/true forces ANSI even when not a TTY (Docker)
 
-# Recommended in production behind HTTPS reverse proxy
-COOKIE_SECURE=true
+# ─── OIDC / SSO (optional) ────────────────────────────────────────────────────
+# Set the four core values to enable "Sign in with SSO". See wiki: OIDC.
+#OIDC_ISSUER_URL=https://idp.example.com
+#OIDC_CLIENT_ID=
+#OIDC_CLIENT_SECRET=                 # supports OIDC_CLIENT_SECRET_FILE
+#OIDC_REDIRECT_URL=https://vantyr.example.com/api/auth/oidc/callback
+#OIDC_SCOPES=openid profile email
+# Map IdP group claims to Vantyr roles (optional):
+#OIDC_ADMIN_GROUP=vantyr-admins
+#OIDC_OPERATOR_GROUP=vantyr-operators
+# Restrict provisioning to these groups (empty = any successful login provisions):
+#OIDC_ALLOWED_GROUPS=vantyr-admins,vantyr-operators
 
-# Comma-separated list of allowed browser origins (lock this down in prod)
-# Example: https://monitor.example.com
-CORS_ORIGINS=
+# ─── Integrations / notifications (optional) ──────────────────────────────────
+# Bearer token for GET /api/integration/agents/live (supports INTEGRATION_API_TOKEN_FILE).
+#INTEGRATION_API_TOKEN=
+# Home Assistant: fire a custom event on alert-rule matches (URL + token to enable).
+#HOME_ASSISTANT_URL=https://homeassistant.local:8123
+#HOME_ASSISTANT_ACCESS_TOKEN=        # long-lived token (Profile → Security)
+#HOME_ASSISTANT_EVENT_TYPE=vantyr_alert   # must match [a-z0-9_]+
+# ⚠️ Disables TLS verification for HA requests — dev/self-signed only.
+#HOME_ASSISTANT_SKIP_TLS_VERIFY=false
 
-# Security opt-ins for local/dev only
-# Defaults are fail-closed: missing secrets deny access.
-# Set to `true` only if you intentionally want an insecure dev setup.
-ALLOW_INSECURE_DASHBOARD_OPEN=false
-ALLOW_INSECURE_AGENT_AUTH=false
-
-# Traefik: add labels on the server service in your compose override (see wiki Deployment).
-# Typical env additions: ENFORCE_HTTPS=true, PUBLIC_BASE_URL=https://…, SENTINEL_MDNS_PORT=443
-
-# Internet exposure hardening:
-# When true, the server will require `X-Forwarded-Proto: https` on requests
-# (so it must be behind a TLS-terminating reverse proxy like Traefik).
-ENFORCE_HTTPS=true
-
-# ── External notifications (alert rule matches) ─────────────────────────────
-# Optional: Home Assistant — fires a custom event you can catch in automations.
-# Recommended: long-lived access token (Profile → Security) + event API; automations
-# decide how to notify (mobile app, TTS, lights). See server/src/notify/home_assistant.rs.
-#
-# HOME_ASSISTANT_URL=https://homeassistant.local:8123
-# HOME_ASSISTANT_ACCESS_TOKEN=your_long_lived_token
-# Optional event name (default: sentinel_alert); must be [a-z0-9_]+
-# HOME_ASSISTANT_EVENT_TYPE=sentinel_alert
-# Only for dev / self-signed HA TLS (insecure):
-# HOME_ASSISTANT_SKIP_TLS_VERIFY=false
-
-# Optional: public base URL for deep links embedded in external notifications
-# (e.g. Home Assistant event payload fields `dashboard_url` / `dashboard_activity_url`).
-# Example: https://sentinel.gladsonsam.com
-# PUBLIC_BASE_URL=
-
-# ── Integration API (optional) ────────────────────────────────────────────────
-# When set, GET /api/integration/agents/live requires:
-#   Authorization: Bearer <INTEGRATION_API_TOKEN>
-# INTEGRATION_API_TOKEN=
-
-# ── Scheduler (app/internet/script schedules) ───────────────────────────────
-# IANA timezone name for cron-style evaluation on the server (default UTC).
-# SCHEDULER_TIMEZONE=UTC
+# ─── mDNS / LAN auto-discovery (optional) ─────────────────────────────────────
+# Advertises _vantyr._tcp so agents can auto-discover the server. Requires a WSS
+# URL from VANTYR_MDNS_WSS_URL or PUBLIC_BASE_URL, else advertisement is skipped.
+#VANTYR_MDNS_WSS_URL=wss://vantyr.example.com/ws/agent
+#VANTYR_MDNS_ADDRESSES=192.168.1.10
+#VANTYR_MDNS_PORT=9000               # e.g. 443 when TLS terminates on the proxy
+#VANTYR_MDNS=1                       # 0/false/off disables advertisement
+#VANTYR_MDNS_DISABLE=                # 1/true disables (alternative to VANTYR_MDNS=0)
 ```
 
+See also: [Configuration](Configuration) · [Deployment](Deployment) · [Security](Security) · [OIDC](OIDC) · [Usage](Usage).
