@@ -1,4 +1,4 @@
-# Development
+﻿# Development
 
 Local development guide for **Vantyr**. The stack is a Rust/Axum/Tokio/SQLx-PostgreSQL server (the only root Cargo workspace member), a Windows/Linux Rust agent with a Tauri React settings UI, and a React 19 + TypeScript + Vite dashboard.
 
@@ -14,7 +14,7 @@ See also: [Deployment](Deployment) · [Configuration](Configuration) · [Environ
 | Node.js | 20 | dashboard (`frontend/`) and agent settings UI (`agent/ui-src/`) |
 | PostgreSQL | 16 | server database |
 
-For the quickest look at the UI, **no Rust or PostgreSQL is needed** — run the dashboard in demo mode (below).
+For the quickest look at the UI, **no Rust or PostgreSQL is needed** - run the dashboard in demo mode (below).
 
 ---
 
@@ -22,7 +22,7 @@ For the quickest look at the UI, **no Rust or PostgreSQL is needed** — run the
 
 ```
 .
-├─ Cargo.toml            # root workspace — only member is `server` (vantyr-server)
+├─ Cargo.toml            # root workspace - only member is `server` (vantyr-server)
 ├─ docker-compose.yml    # server + postgres for production / integration
 ├─ .env.example          # full commented config template
 ├─ server/               # Rust/Axum API + serves the built dashboard
@@ -74,16 +74,16 @@ npm run dev          # Vite dev server, proxies /api and /ws to localhost:9000
 
 ```bash
 cd frontend
-npm run dev:demo     # http://localhost:5173 — runs entirely on mock data
+npm run dev:demo     # http://localhost:5173 - runs entirely on mock data
 ```
 
-`dev:demo` runs Vite with `--mode demo` on **port 5173** and needs **no backend or database** — the fastest way to see the UI. (`npm run demo` from the repo root does the same thing.)
+`dev:demo` runs Vite with `--mode demo` on **port 5173** and needs **no backend or database** - the fastest way to see the UI. (`npm run demo` from the repo root does the same thing.)
 
 Other frontend scripts:
 
 | Command | Does |
 |---------|------|
-| `npm run build` | `tsc -b && vite build` — type-check + production build into `dist/` |
+| `npm run build` | `tsc -b && vite build` - type-check + production build into `dist/` |
 | `npm run build:demo` | demo-mode production build |
 | `npm run lint` / `npm run lint:fix` | ESLint |
 | `npm run test` | Vitest (very few tests exist today) |
@@ -93,7 +93,7 @@ Other frontend scripts:
 
 ## Agent (Rust + Tauri)
 
-The agent lives in `agent/` and is **excluded from the root Cargo workspace** — always build it from its own manifest, not from the repo root. The Tauri settings UI (`agent/ui-src/`) must be built first because `tauri-build` expects its `dist/` to exist.
+The agent lives in `agent/` and is **excluded from the root Cargo workspace** - always build it from its own manifest, not from the repo root. The Tauri settings UI (`agent/ui-src/`) must be built first because `tauri-build` expects its `dist/` to exist.
 
 ### Windows (native)
 
@@ -110,7 +110,7 @@ Many agent modules are `#[cfg(target_os = "windows")]` (the dual-process Session
 
 ### Linux
 
-The agent also builds on Linux (headless direct-WS runtime). The desktop build needs X11/XCB, dbus, PipeWire, Wayland, xkbcommon and EGL dev packages — see the `agent-linux` job in `.github/workflows/ci.yml` for the exact `apt-get install` list. Then:
+The agent also builds on Linux (headless direct-WS runtime). The desktop build needs X11/XCB, dbus, PipeWire, Wayland, xkbcommon and EGL dev packages - see the `agent-linux` job in `.github/workflows/ci.yml` for the exact `apt-get install` list. Then:
 
 ```bash
 cargo check --manifest-path agent/Cargo.toml
@@ -141,7 +141,7 @@ Release workflows (tag `v*` only): `release-server-docker.yml` (builds/pushes th
 
 ## HTTP API and WebSocket overview
 
-Routes are assembled in `server/src/main.rs`; the authoritative dashboard route list is `server/src/api/mod.rs`. There is no `/api/v1` prefix and no OpenAPI spec — action endpoints are mostly `POST .../verb`.
+Routes are assembled in `server/src/main.rs`; the authoritative dashboard route list is `server/src/api/mod.rs`. There is no `/api/v1` prefix and no OpenAPI spec - action endpoints are mostly `POST .../verb`.
 
 ### Unauthenticated / special-case HTTP
 
@@ -158,13 +158,13 @@ Routes are assembled in `server/src/main.rs`; the authoritative dashboard route 
 
 ### Authenticated REST (`/api/*`)
 
-Nested under `/api` behind a session cookie, with a per-session **CSRF token** required on `POST`/`PUT`/`PATCH`/`DELETE` (header `X-CSRF-Token: <csrf_token>`). Major groups: agents & telemetry (`/api/agents`, `…/info|windows|keys|urls|activity|screen|mjpeg|logs|analytics`), rules & policy (`/api/alert-rules`, `/api/agent-groups`, `/api/app-block-rules`, `/api/internet-block-rules`, `/api/scheduled-scripts`), users & audit (`/api/users`, `/api/audit`), and settings (`/api/settings/…` — retention, enrollment tokens, storage, capabilities, URL categorization, 2FA).
+Nested under `/api` behind a session cookie, with a per-session **CSRF token** required on `POST`/`PUT`/`PATCH`/`DELETE` (header `X-CSRF-Token: <csrf_token>`). Major groups: agents & telemetry (`/api/agents`, `…/info|windows|keys|urls|activity|screen|mjpeg|logs|analytics`), rules & policy (`/api/alert-rules`, `/api/agent-groups`, `/api/app-block-rules`, `/api/internet-block-rules`, `/api/scheduled-scripts`), users & audit (`/api/users`, `/api/audit`), and settings (`/api/settings/…` - retention, enrollment tokens, storage, capabilities, URL categorization, 2FA).
 
 ### WebSocket channels
 
 | Path | Purpose |
 |------|---------|
-| `GET /ws/agent` | Endpoint agent connection — bearer-auth'd inside the handler. Carries telemetry up (keys, window/URL focus, AFK, software, MJPEG frames) and commands down (capture, policy, run-script, power). |
+| `GET /ws/agent` | Endpoint agent connection - bearer-auth'd inside the handler. Carries telemetry up (keys, window/URL focus, AFK, software, MJPEG frames) and commands down (capture, policy, run-script, power). |
 | `GET /ws/view` | Dashboard viewer stream (requires a session when auth is enforced). Only `operator`/`admin` users may send agent-control commands; `viewer` users receive telemetry only. |
 
 > A third WebSocket, `GET /ws/terminal`, exists in the auth-gated nest for the interactive remote-terminal feature.
@@ -177,11 +177,11 @@ Nested under `/api` behind a session cookie, with a per-session **CSRF token** r
 |---------|-------|
 | HTTP **426** / "HTTPS required" | Set `ENFORCE_HTTPS=false` for direct HTTP, or fix the proxy so it sends `X-Forwarded-Proto: https` (and trust it via `TRUSTED_PROXY_CIDRS`). |
 | Login fails on plain HTTP | `COOKIE_SECURE=true` breaks cookies when the browser isn't using HTTPS. |
-| `/api` calls 404 from the dev server | Run `vantyr-server` on `:9000` so Vite's proxy (`/api`, `/ws`) has a target — or use `npm run dev:demo`, which needs no backend. |
+| `/api` calls 404 from the dev server | Run `vantyr-server` on `:9000` so Vite's proxy (`/api`, `/ws`) has a target - or use `npm run dev:demo`, which needs no backend. |
 | "ADMIN_PASSWORD not configured" / can't log in | Set `ADMIN_PASSWORD` (or the legacy `UI_PASSWORD`) for first-user bootstrap. |
 | Database errors on startup | Verify `DATABASE_URL`, that Postgres is running, and credentials/firewall. `docker compose up -d db` gives you a local one. |
 | Migration checksum errors | Don't edit applied migrations. Follow the message from the server (rebuild from the same files / fix `_sqlx_migrations`). |
-| Agent won't `cargo check` from the root | The agent is excluded from the workspace — use `--manifest-path agent/Cargo.toml`, and build `agent/ui-src` first. |
+| Agent won't `cargo check` from the root | The agent is excluded from the workspace - use `--manifest-path agent/Cargo.toml`, and build `agent/ui-src` first. |
 | Tauri build fails "frontend dist not found" | Run `npm --prefix agent/ui-src run build` before `cargo build` in `agent/`. |
 | Dashboard tokens/colors render black | `index.css` must be imported in `main.tsx`; the app is effectively dark-only (no light token block). |
 
@@ -189,4 +189,5 @@ Nested under `/api` behind a session cookie, with a per-session **CSRF token** r
 
 ## License
 
-MIT — see the `LICENSE` file in the repository.
+MIT - see the `LICENSE` file in the repository.
+

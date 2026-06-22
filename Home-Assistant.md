@@ -1,9 +1,13 @@
-# Home Assistant notifications
+﻿# Home Assistant notifications
 
 Vantyr can forward **alert-rule matches** to [Home Assistant](https://www.home-assistant.io/)
-as a **custom event**. Home Assistant then decides *how* to react — mobile push,
-TTS, lights, scenes — while Vantyr only fires a structured event. This keeps the
+as a **custom event**. Home Assistant then decides *how* to react - mobile push,
+TTS, lights, scenes - while Vantyr only fires a structured event. This keeps the
 notification logic in HA where it belongs.
+
+> Home Assistant is **one of several** alert notification channels. For email,
+> Slack, Discord, Teams, Telegram, ntfy, Pushover, and generic webhooks - plus the
+> in-dashboard status/test page - see **[Notifications](Notifications)**.
 
 Under the hood, when an alert rule matches, the Vantyr server does a server-side
 `POST` to Home Assistant's REST API:
@@ -22,7 +26,7 @@ The JSON body becomes `trigger.event.data` inside your HA automation.
 
 1. In Home Assistant, click your **user/profile** (bottom-left).
 2. Open the **Security** tab → scroll to **Long-Lived Access Tokens**.
-3. Click **Create Token**, name it (e.g. `vantyr`), and **copy it now** — HA shows
+3. Click **Create Token**, name it (e.g. `vantyr`), and **copy it now** - HA shows
    it only once.
 
 A bearer token is preferred over a webhook trigger: it's **revocable** in HA, keeps
@@ -38,13 +42,13 @@ Set these environment variables on the **Vantyr server** (see
 
 | Variable | Required | Default | Notes |
 |---|---|---|---|
-| `HOME_ASSISTANT_URL` | yes | — | Base URL, e.g. `https://homeassistant.local:8123`. Must start with `http://` or `https://`. Trailing slash is trimmed. |
-| `HOME_ASSISTANT_ACCESS_TOKEN` | yes | — | The long-lived token from step 1. Supports a `_FILE` variant for Docker secrets. |
+| `HOME_ASSISTANT_URL` | yes | - | Base URL, e.g. `https://homeassistant.local:8123`. Must start with `http://` or `https://`. Trailing slash is trimmed. |
+| `HOME_ASSISTANT_ACCESS_TOKEN` | yes | - | The long-lived token from step 1. Supports a `_FILE` variant for Docker secrets. |
 | `HOME_ASSISTANT_EVENT_TYPE` | no | `vantyr_alert` | The HA event type to fire. **Must match `[a-z0-9_]+`** (lowercase letters, digits, underscores; must start with a letter; ≤100 chars). An invalid value **disables** the notifier. |
-| `HOME_ASSISTANT_SKIP_TLS_VERIFY` | no | `false` | Skips TLS certificate verification — see the caveat below. |
-| `PUBLIC_BASE_URL` | recommended | — | Public dashboard URL, e.g. `https://vantyr.example.com`. Enables deep-link fields in the payload. |
+| `HOME_ASSISTANT_SKIP_TLS_VERIFY` | no | `false` | Skips TLS certificate verification - see the caveat below. |
+| `PUBLIC_BASE_URL` | recommended | - | Public dashboard URL, e.g. `https://vantyr.example.com`. Enables deep-link fields in the payload. |
 
-**Both** `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_ACCESS_TOKEN` are required — if
+**Both** `HOME_ASSISTANT_URL` and `HOME_ASSISTANT_ACCESS_TOKEN` are required - if
 either is missing, the Home Assistant notifier is simply not registered (Vantyr
 boots normally without it).
 
@@ -74,7 +78,7 @@ alerting. A per-(rule, agent) cooldown prevents notification spam.
 You can either import the ready-made **blueprint** or write a small automation by
 hand.
 
-### Option A — Import the Vantyr blueprint (recommended)
+### Option A - Import the Vantyr blueprint (recommended)
 
 1. In Home Assistant go to **Settings → Automations & Scenes → Blueprints**.
 2. Click **Import Blueprint** and paste this raw URL:
@@ -89,14 +93,14 @@ hand.
 
 The blueprint triggers on `vantyr_alert`, derives the `notify.mobile_app_*` service
 from the chosen device, builds the message from `rule_name` / `agent_name` /
-`channel` / `snippet`, and makes the push **tappable** — opening
+`channel` / `snippet`, and makes the push **tappable** - opening
 `dashboard_activity_url` (falling back to `dashboard_url`) so you land on the agent
 timeline at the event time. (Deep links require `PUBLIC_BASE_URL` on the server.)
 
 > If you set a custom `HOME_ASSISTANT_EVENT_TYPE`, update the blueprint/automation
 > trigger to match.
 
-### Option B — Hand-written automation
+### Option B - Hand-written automation
 
 ```yaml
 alias: Vantyr alert → mobile push
@@ -117,7 +121,7 @@ action:
         clickAction: "{{ trigger.event.data.dashboard_activity_url | default(trigger.event.data.dashboard_url | default('')) }}"
 ```
 
-You're not limited to push — swap the action for `tts.speak`, `light.turn_on`, a
+You're not limited to push - swap the action for `tts.speak`, `light.turn_on`, a
 scene, or anything else HA supports.
 
 ---
@@ -153,3 +157,4 @@ trusted network.
 
 See also: [Usage](Usage) · [Configuration](Configuration) · [Features](Features) ·
 [Security](Security) · [Deployment](Deployment).
+

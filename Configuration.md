@@ -1,4 +1,4 @@
-# Configuration
+﻿# Configuration
 
 Vantyr is configured entirely through **environment variables** (Docker Compose / `.env`). This page is the complete, grouped reference for every variable the server reads.
 
@@ -12,11 +12,11 @@ DATABASE_URL_FILE=/run/secrets/database_url
 OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
 ```
 
-Variables that support the `_FILE` variant are marked **`_FILE`** in the tables below. OIDC and Home Assistant variables are read with plain `env::var` and do **not** currently support `_FILE`.
+Variables that support the `_FILE` variant are marked **`_FILE`** in the tables below. OIDC, Home Assistant, and the alert notification-channel variables are read with plain `env::var` and do **not** currently support `_FILE`.
 
-**Ground truth:** validated listener/pool/retention/metrics/rate-limit settings live in `server/src/config.rs` (`ServerConfig::from_env`, fail-fast). Bootstrap admin, remote-script switch, scheduler timezone, integration token, OIDC, Home Assistant, and mDNS are wired in `server/src/main.rs`, `oidc.rs`, `notify/home_assistant.rs`, and `mdns_broadcast.rs`.
+**Ground truth:** validated listener/pool/retention/metrics/rate-limit settings live in `server/src/config.rs` (`ServerConfig::from_env`, fail-fast). Bootstrap admin, remote-script switch, scheduler timezone, integration token, OIDC, and mDNS are wired in `server/src/main.rs`, `oidc.rs`, and `mdns_broadcast.rs`. Alert notification channels are each a module under `server/src/notify/` (registered in `NotifyHub::from_env`).
 
-> **HIGH-RISK variables** are flagged with ⚠️ — they relax security defaults and should stay at their defaults unless you understand the consequences.
+> **HIGH-RISK variables** are flagged with ⚠️ - they relax security defaults and should stay at their defaults unless you understand the consequences.
 
 ---
 
@@ -45,7 +45,7 @@ Variables that support the `_FILE` variant are marked **`_FILE`** in the tables 
 |---|---|---|---|
 | `ADMIN_USERNAME` | `admin` | Username for the bootstrap admin (only when there are zero dashboard users). | **`_FILE`** |
 | `UI_PASSWORD` | *(unset)* | Legacy alias for `ADMIN_PASSWORD`; used only when `ADMIN_PASSWORD` is unset. | Prefer `ADMIN_PASSWORD` for new deployments. **`_FILE`** |
-| `ALLOW_INSECURE_DASHBOARD_OPEN` ⚠️ | `false` | If `true`, lets the dashboard run with **no users at all** (no bootstrap password required). | **HIGH RISK** — leave unset. **`_FILE`** |
+| `ALLOW_INSECURE_DASHBOARD_OPEN` ⚠️ | `false` | If `true`, lets the dashboard run with **no users at all** (no bootstrap password required). | **HIGH RISK** - leave unset. **`_FILE`** |
 
 > After bootstrap, all users live in Postgres. Changing these vars does **not** reset existing users.
 
@@ -67,7 +67,7 @@ Variables that support the `_FILE` variant are marked **`_FILE`** in the tables 
 | Variable | Default | Description | Notes |
 |---|---|---|---|
 | `ENFORCE_HTTPS` | `true` *(in code)* | When `true`, all requests except `/healthz`, `/readyz`, `/metrics` must arrive with `X-Forwarded-Proto: https` (or `wss`), else **426 Upgrade Required**. | `.env.example` ships `false` so the plain-HTTP quick start works. Put Vantyr behind a TLS-terminating proxy that forwards `X-Forwarded-Proto`, then set `true`. |
-| `COOKIE_SECURE` | *(auto)* | Forces the session cookie's `Secure` flag on. Otherwise auto-detected from TLS / `X-Forwarded-Proto: https`. | Don't force `true` on plain HTTP — the browser will drop the cookie. |
+| `COOKIE_SECURE` | *(auto)* | Forces the session cookie's `Secure` flag on. Otherwise auto-detected from TLS / `X-Forwarded-Proto: https`. | Don't force `true` on plain HTTP - the browser will drop the cookie. |
 | `CORS_ORIGINS` | *(empty)* | Comma-separated browser origins allowed to call the API. Empty = no CORS headers emitted (same-origin only). | Set explicitly in production, e.g. `https://dashboard.example.com`. Enables credentialed CORS for the listed origins. |
 | `TRUSTED_PROXY_CIDRS` | *(empty)* | Comma-separated CIDRs/IPs of reverse proxies whose `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` are trusted for login rate limiting and lockout. Empty trusts nobody and keys on the direct TCP peer. Invalid entries fail-fast. | Set this when behind nginx/Caddy/Traefik, e.g. `10.0.0.0/8,172.16.0.0/12`. **`_FILE`** |
 
@@ -93,7 +93,7 @@ The retention task periodically prunes auxiliary tables. Per-agent / global **te
 
 | Variable | Default | Description | Notes |
 |---|---|---|---|
-| `ALLOW_REMOTE_SCRIPT_EXECUTION` ⚠️ | `false` | Master kill-switch for running PowerShell/cmd on agents from the dashboard (ad-hoc runs, scheduled scripts, manual "run now"). | **HIGH RISK** — enabling allows remote code execution on every connected endpoint. Default off. **`_FILE`** |
+| `ALLOW_REMOTE_SCRIPT_EXECUTION` ⚠️ | `false` | Master kill-switch for running PowerShell/cmd on agents from the dashboard (ad-hoc runs, scheduled scripts, manual "run now"). | **HIGH RISK** - enabling allows remote code execution on every connected endpoint. Default off. **`_FILE`** |
 
 ---
 
@@ -123,11 +123,11 @@ The retention task periodically prunes auxiliary tables. Per-agent / global **te
 | `METRICS_ENABLED` | `true` | Expose Prometheus metrics at `GET /metrics`. | Endpoint is exempt from `ENFORCE_HTTPS`. **`_FILE`** |
 | `LOG_JSON` | `false` | Emit logs as JSON lines (Loki/ELK). `false` = compact human-readable. | **`_FILE`** |
 | `RUST_LOG` | `info` | `tracing-subscriber` log filter, e.g. `info,vantyr_server=debug`. | |
-| `EXPOSE_INTERNAL_ERRORS` ⚠️ | `false` | If `true`, JSON 500 responses include internal error detail. | **HIGH RISK** — debugging only; never in production. |
+| `EXPOSE_INTERNAL_ERRORS` ⚠️ | `false` | If `true`, JSON 500 responses include internal error detail. | **HIGH RISK** - debugging only; never in production. |
 | `NO_COLOR` | *(unset)* | If set, disables ANSI color in logs. | |
 | `LOG_FORCE_COLOR` | *(unset)* | `1`/`true` forces ANSI color even when stderr is not a TTY (e.g. Docker). | |
 
-Health endpoints: `/healthz`, `/readyz`, `/metrics` — all exempt from `ENFORCE_HTTPS`.
+Health endpoints: `/healthz`, `/readyz`, `/metrics` - all exempt from `ENFORCE_HTTPS`.
 
 ---
 
@@ -153,10 +153,55 @@ Set the four **core** values to enable "Sign in with SSO" (Authorization Code fl
 | Variable | Default | Description | Notes |
 |---|---|---|---|
 | `INTEGRATION_API_TOKEN` | *(unset)* | Bearer token enabling `GET /api/integration/agents/live` (`Authorization: Bearer <token>`) for your own scripts/tools. | **`_FILE`** |
+
+### Alert notification channels
+
+When an [alert rule](Features#alerting--monitoring) fires, the match is delivered to
+**every configured channel** below. Set the variables for the channels you want and
+**restart** the server; **Settings → Alert notification channels** shows live status
+and a **Send test** button. Secrets stay on the server (no `_FILE` support). For
+per-channel setup walkthroughs see **[Notifications](Notifications)**.
+
+**Email (SMTP)** - requires `SMTP_HOST` + `SMTP_FROM` + `SMTP_TO`.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SMTP_HOST` | *(unset)* | SMTP server hostname. Required to enable email. |
+| `SMTP_FROM` | *(unset)* | Sender, e.g. `Vantyr <alerts@example.com>`. Required. |
+| `SMTP_TO` | *(unset)* | Comma-separated recipients. Required. |
+| `SMTP_PORT` | *(per TLS mode)* | Defaults to 587 (starttls), 465 (implicit), or 25 (none). |
+| `SMTP_USERNAME` | *(unset)* | Omit for an unauthenticated relay. |
+| `SMTP_PASSWORD` | *(unset)* | App password / SMTP credential. |
+| `SMTP_TLS` | `starttls` | `starttls` · `implicit` · `none` (plaintext - avoid). |
+| `SMTP_SUBJECT_PREFIX` | *(unset)* | Optional prefix prepended to every subject. |
+
+**Webhook-style channels** - each enabled by setting its URL/token(s).
+
+| Variable | Default | Description |
+|---|---|---|
+| `SLACK_WEBHOOK_URL` | *(unset)* | Slack Incoming Webhook URL. |
+| `DISCORD_WEBHOOK_URL` | *(unset)* | Discord channel Webhook URL. |
+| `TEAMS_WEBHOOK_URL` | *(unset)* | Microsoft Teams Incoming Webhook / Workflow URL. |
+| `TELEGRAM_BOT_TOKEN` | *(unset)* | Telegram bot token (@BotFather). Needs `TELEGRAM_CHAT_ID`. |
+| `TELEGRAM_CHAT_ID` | *(unset)* | Target chat id, or `@channelusername`. |
+| `NTFY_URL` | *(unset)* | Full ntfy topic URL, e.g. `https://ntfy.sh/vantyr-alerts`. |
+| `NTFY_TOKEN` | *(unset)* | ntfy access token (protected topics only). |
+| `PUSHOVER_TOKEN` | *(unset)* | Pushover application token. Needs `PUSHOVER_USER_KEY`. |
+| `PUSHOVER_USER_KEY` | *(unset)* | Pushover user/group key. |
+| `NOTIFY_WEBHOOK_URL` | *(unset)* | Generic endpoint; receives the raw alert JSON. |
+| `NOTIFY_WEBHOOK_AUTH_HEADER` | *(unset)* | `Header: value` pair, or a bare `Authorization` value. |
+
+**Home Assistant** - fires a custom event for HA automations. Full guide: **[Home Assistant](Home-Assistant)**.
+
+| Variable | Default | Description | Notes |
+|---|---|---|---|
 | `HOME_ASSISTANT_URL` | *(unset)* | Home Assistant base URL, e.g. `https://homeassistant.local:8123`. Setting URL + token enables firing an HA event on alert-rule matches. | |
 | `HOME_ASSISTANT_ACCESS_TOKEN` | *(unset)* | Long-lived access token (HA Profile → Security). | |
 | `HOME_ASSISTANT_EVENT_TYPE` | `vantyr_alert` | Event type fired into HA on alert matches. Must match `[a-z0-9_]+`. | |
-| `HOME_ASSISTANT_SKIP_TLS_VERIFY` ⚠️ | `false` | If `true`, disables TLS certificate verification for HA requests. | **HIGH RISK** — only for self-signed HA in dev. |
+| `HOME_ASSISTANT_SKIP_TLS_VERIFY` ⚠️ | `false` | If `true`, disables TLS certificate verification for HA requests. | **HIGH RISK** - only for self-signed HA in dev. |
+
+> Deep links in notifications (a tappable link to the agent's Activity timeline)
+> require [`PUBLIC_BASE_URL`](#listener--static--pool) to be set.
 
 ---
 
@@ -176,6 +221,7 @@ By default the server advertises `_vantyr._tcp` on the LAN so agents can auto-di
 
 ## Docker Compose notes
 
-The committed `docker-compose.yml` uses **host networking** (`network_mode: host`) for the server and does **not** map `9000` via `ports:`. No TLS/reverse-proxy example ships — for anything beyond localhost/trusted LAN, front Vantyr with Caddy/nginx/Traefik (forwarding `X-Forwarded-Proto`) and set `ENFORCE_HTTPS=true`, `PUBLIC_BASE_URL=https://…`, and `VANTYR_MDNS_PORT=443`. See [Deployment](Deployment).
+The committed `docker-compose.yml` uses **host networking** (`network_mode: host`) for the server and does **not** map `9000` via `ports:`. No TLS/reverse-proxy example ships - for anything beyond localhost/trusted LAN, front Vantyr with Caddy/nginx/Traefik (forwarding `X-Forwarded-Proto`) and set `ENFORCE_HTTPS=true`, `PUBLIC_BASE_URL=https://…`, and `VANTYR_MDNS_PORT=443`. See [Deployment](Deployment).
 
 See also: [Environment template](Environment-template) · [Security](Security) · [OIDC](OIDC) · [Usage](Usage).
+

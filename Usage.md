@@ -1,6 +1,6 @@
-# Usage
+﻿# Usage
 
-This is the operator's guide to **Vantyr** — signing in, managing users, enrolling
+This is the operator's guide to **Vantyr** - signing in, managing users, enrolling
 Windows/Linux agents, navigating the dashboard, and driving the day-to-day
 monitoring and control features. For installation see [Deployment](Deployment); for
 the full feature catalogue see [Features](Features); for hardening see
@@ -12,7 +12,7 @@ the full feature catalogue see [Features](Features); for hardening see
 
 Vantyr does **not** ship a default password. On first boot the server reads
 `ADMIN_PASSWORD` (or the legacy `UI_PASSWORD`) and bootstraps a single `admin`
-account. Release builds **refuse to start** without one of these set — see
+account. Release builds **refuse to start** without one of these set - see
 [Configuration](Configuration).
 
 1. Open the dashboard in a browser at your server origin (e.g. `https://vantyr.example.com`).
@@ -42,14 +42,14 @@ User management lives at **`/users`** (admin-only).
 **To add a user:**
 
 1. Go to **Users** → **Add user**.
-2. Set a username, initial password (minimum 6 characters — pick something
+2. Set a username, initial password (minimum 6 characters - pick something
    stronger), and a role.
 3. Save. The user can change their own password and profile later.
 
 **Notes & guardrails:**
 
 - The server enforces RBAC (`user.is_admin()` / `user.is_operator()`); the UI only
-  mirrors it. Never rely on the UI alone — the server is the source of truth.
+  mirrors it. Never rely on the UI alone - the server is the source of truth.
 - Anti-lockout protections prevent demoting/deleting the **last admin** and
   prevent deleting **yourself**.
 - Per-user identity linking (OIDC subjects) is managed from the same page.
@@ -60,7 +60,7 @@ User management lives at **`/users`** (admin-only).
 
 Vantyr authenticates agents with a **per-device 256-bit bearer token**, issued at
 enrollment approval and stored server-side only as an Argon2 hash. The standard
-flow uses **6-digit pairing codes** — no global shared secret to leak.
+flow uses **6-digit pairing codes** - no global shared secret to leak.
 
 ### 3.1 Generate a pairing code (dashboard)
 
@@ -81,7 +81,7 @@ the actual capturing and shows the tray + settings window. See [Deployment](Depl
 for the MSI install. **Linux** runs as a single headless direct-WebSocket process.
 
 The agent connects to a WebSocket URL ending in **`/ws/agent`**, and **requires
-`wss://`** (TLS) — plain `ws://` is refused:
+`wss://`** (TLS) - plain `ws://` is refused:
 
 ```
 wss://192.168.1.10:9000/ws/agent
@@ -114,7 +114,7 @@ Unless the code auto-approves, an admin must approve the device:
    and reconnects authenticated to `/ws/agent`. The token travels in the
    `Authorization` header (never the URL).
 
-**What happens without pairing?** The agent cannot connect — there is no anonymous
+**What happens without pairing?** The agent cannot connect - there is no anonymous
 agent access. (A legacy direct-enroll HTTP path now returns **410 Gone**.) A
 machine with no valid token simply never appears in the **Agents** overview.
 
@@ -201,7 +201,7 @@ agents or [Groups](Features).
 
 | Tab | What it does |
 |---|---|
-| **Alert rules** | Match telemetry channels (keystrokes, URLs, window titles…) against patterns; matches create events (and can fire external notifications — see [Home Assistant](Home-Assistant)). Per-(rule, agent) cooldown prevents spam. |
+| **Alert rules** | Match telemetry channels (keystrokes, URLs, window titles…) against patterns; matches create events (and can fire external notifications to email, Slack, Discord, Teams, Telegram, ntfy, Pushover, webhooks, and Home Assistant - see [Notifications](Notifications)). Per-(rule, agent) cooldown prevents spam. |
 | **App blocking** | Define blocked executables; the agent kills matching processes. View per-agent effective rules and known/seen exes. |
 | **Internet access** | Internet-block rules and schedule windows; enforced on the endpoint (netsh on Windows / nftables on Linux). |
 | **Scheduled scripts** | Scripts that run on a schedule, plus a manual **Run now** trigger. |
@@ -237,11 +237,11 @@ The **interactive terminal** (`/ws/terminal`) opens a live shell on the endpoint
 2. the server must have **`ALLOW_REMOTE_SCRIPT_EXECUTION=true`**.
 
 Each session is **audited** and its output is routed only to that session (never
-broadcast). Because it is an arbitrary-command shell, treat it as endpoint RCE —
+broadcast). Because it is an arbitrary-command shell, treat it as endpoint RCE -
 only enable it in trusted environments.
 
 > **Kill-switch:** `ALLOW_REMOTE_SCRIPT_EXECUTION` (default **false**) is the master
-> switch for **all** code execution on agents — ad-hoc scripts, scheduled scripts,
+> switch for **all** code execution on agents - ad-hoc scripts, scheduled scripts,
 > the manual `Run now`, and the terminal. Enabling it is effectively arbitrary code
 > execution on every monitored machine. See [Security](Security).
 
@@ -270,7 +270,7 @@ only enable it in trusted environments.
 - **Plain HTTP (labs only):** set `ENFORCE_HTTPS=false` and do **not** force
   `COOKIE_SECURE=true` unless browsers actually reach the dashboard over HTTPS.
 - **Agents always need `wss://`** even when the dashboard is served over plain HTTP
-  — terminate TLS on the host (or a dedicated endpoint) agents connect to.
+  - terminate TLS on the host (or a dedicated endpoint) agents connect to.
 
 See [Configuration](Configuration) and [Deployment](Deployment) for full env
 details.
@@ -280,7 +280,7 @@ details.
 ## 10. Demo mode
 
 The dashboard ships an offline **demo mode** (`npm run demo`) that swaps the real
-API for seeded data and a scripted WebSocket stream — useful for exploring the UI
+API for seeded data and a scripted WebSocket stream - useful for exploring the UI
 without a backend. There is no live agent or control in demo mode.
 
 ---
@@ -294,16 +294,17 @@ Vantyr supports opt-in **TOTP two-factor authentication** per user.
 2. Scan the QR code (or enter the secret) into an authenticator app
    (Google Authenticator, Aegis, 1Password, etc.).
 3. Confirm with a generated 6-digit code (`POST /api/2fa/enable`).
-4. **Store the recovery codes** shown — they are Argon2-hashed and single-use, your
+4. **Store the recovery codes** shown - they are Argon2-hashed and single-use, your
    only fallback if you lose the authenticator.
 5. After this, login requires your password **and** a current TOTP code. Check
    status with `GET /api/2fa/status`; disable with `POST /api/2fa/disable`.
 
 Enabling 2FA meaningfully raises account security above the 6-character password
-minimum — recommended for all admin and operator accounts.
+minimum - recommended for all admin and operator accounts.
 
 ---
 
 See also: [Features](Features) · [Configuration](Configuration) ·
-[Security](Security) · [OIDC](OIDC) · [Home Assistant](Home-Assistant) ·
-[Deployment](Deployment).
+[Security](Security) · [OIDC](OIDC) · [Notifications](Notifications) ·
+[Home Assistant](Home-Assistant) · [Deployment](Deployment).
+

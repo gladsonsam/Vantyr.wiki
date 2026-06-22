@@ -1,9 +1,9 @@
-# OpenID Connect (OIDC) / SSO
+﻿# OpenID Connect (OIDC) / SSO
 
 Vantyr can delegate dashboard login to an external OpenID Connect provider
 (Authentik, Keycloak, Authelia, Okta, Entra ID, Google, etc.) using the
 **Authorization Code flow**. When OIDC is configured, the login screen offers an
-**SSO option alongside local username/password login** — the two coexist.
+**SSO option alongside local username/password login** - the two coexist.
 
 See also [Security](Security), [Configuration](Configuration),
 [Environment-template](Environment-template), and [Deployment](Deployment).
@@ -16,7 +16,7 @@ Set these on the `vantyr-server` process/container.
 
 > **Note:** OIDC settings are read from the **plain `OIDC_*` environment
 > variables only**. Unlike most server secrets, the OIDC loader does **not**
-> consult `OIDC_*_FILE` (Docker-secret) variants — supply `OIDC_CLIENT_SECRET`
+> consult `OIDC_*_FILE` (Docker-secret) variants - supply `OIDC_CLIENT_SECRET`
 > directly (e.g. via your orchestrator's secret-injection into the environment).
 
 | Variable | Example | Required | Description |
@@ -24,7 +24,7 @@ Set these on the `vantyr-server` process/container.
 | `OIDC_ISSUER_URL` | `https://auth.example.com/application/o/vantyr/` | ✅ | Issuer URL used for OIDC **discovery** (must equal the provider's `iss`). |
 | `OIDC_CLIENT_ID` | `vantyr-dashboard` | ✅ | Client ID registered with the provider. |
 | `OIDC_CLIENT_SECRET` | `...` | ✅ | Client secret registered with the provider. Plain env only (no `_FILE`). |
-| `OIDC_REDIRECT_URL` | `https://monitor.example.com/api/auth/oidc/callback` | ✅ | Exact redirect/callback URL to register with the provider — must match **byte-for-byte**. |
+| `OIDC_REDIRECT_URL` | `https://monitor.example.com/api/auth/oidc/callback` | ✅ | Exact redirect/callback URL to register with the provider - must match **byte-for-byte**. |
 | `OIDC_SCOPES` | `openid profile email` | ❌ | Space-separated scopes. Default: `openid profile email`. |
 | `OIDC_ADMIN_GROUP` | `VantyrAdmins` | ❌ | If the token's `groups` claim contains this value, the user is provisioned as **admin**. |
 | `OIDC_OPERATOR_GROUP` | `VantyrOperators` | ❌ | If `groups` contains this value (and not the admin group), the user is provisioned as **operator**. |
@@ -57,7 +57,7 @@ token and maps it to a dashboard role:
 This gates **who is allowed to get a dashboard account at all**, separately from
 role mapping:
 
-- **Empty (default): open provisioning** — any successful IdP login creates a
+- **Empty (default): open provisioning** - any successful IdP login creates a
   local user. The server logs a startup warning in this mode.
 - **Non-empty:** a first-time login is only provisioned when the token's groups
   **intersect** the allowlist. Otherwise the callback returns **403** and writes
@@ -84,7 +84,7 @@ Hardening notes:
 - The callback validates both `state` and `nonce`; `return_to` is sanitized to
   reject open redirects (only same-site relative paths).
 - The session cookie issued after SSO uses the same `HttpOnly` / `Secure` /
-  `SameSite` rules as local login — see [Security](Security).
+  `SameSite` rules as local login - see [Security](Security).
 
 > **`OIDC_REDIRECT_URL` must exactly equal the callback path**, e.g.
 > `https://<your-host>/api/auth/oidc/callback`, and be registered verbatim in the
@@ -100,7 +100,7 @@ Hardening notes:
   password login is effectively disabled for that account unless an admin resets
   it.
 - Roles are assigned from groups **on first provision only**. Vantyr does **not**
-  overwrite roles on every login — admins can manage roles in-app afterward
+  overwrite roles on every login - admins can manage roles in-app afterward
   without the IdP forcing them back.
 - Identity is keyed on `(issuer, subject)`; the user's `preferred_username`,
   `email`, and `name` claims are recorded/updated.
@@ -113,7 +113,7 @@ Hardening notes:
 2. Set the **redirect URI** to exactly:
    `https://monitor.example.com/api/auth/oidc/callback`
 3. Note the **client ID** and **client secret**.
-4. Ensure the ID token includes a **`groups`** claim (array of group names) — add
+4. Ensure the ID token includes a **`groups`** claim (array of group names) - add
    a scope/property mapper if needed.
 5. Configure Vantyr:
 
@@ -128,7 +128,7 @@ OIDC_OPERATOR_GROUP=VantyrOperators
 OIDC_ALLOWED_GROUPS=VantyrUsers,VantyrAdmins,VantyrOperators
 ```
 
-The same shape works for Keycloak, Authelia, Okta, Entra ID, etc. — adjust the
+The same shape works for Keycloak, Authelia, Okta, Entra ID, etc. - adjust the
 issuer URL and make sure a `groups` claim is present in the ID token.
 
 ---
@@ -145,3 +145,4 @@ OIDC login and the resulting session cookies depend on HTTPS detection:
   `OIDC_REDIRECT_URL` your provider permits for non-TLS dev.
 
 See [Security](Security) for the full TLS, cookie, and trusted-proxy details.
+

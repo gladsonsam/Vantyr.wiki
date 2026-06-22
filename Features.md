@@ -1,4 +1,4 @@
-# Features
+﻿# Features
 
 This page is a complete catalog of **Vantyr's** capabilities, grouped by area, with pointers to the underlying routes and APIs where helpful. For setup see [Usage](Usage) and [Deployment](Deployment); for environment variables see [Configuration](Configuration).
 
@@ -23,7 +23,7 @@ This page is a complete catalog of **Vantyr's** capabilities, grouped by area, w
 
 ## Per-agent detail view
 
-The agent detail page (`/agents/:agentId`) shows a header, a side-by-side **live screen + vitals** panel, and a **two-level tab navigation**: five primary sections, each with its own sub-tabs (driven by `frontend/src/lib/agentTabNav.ts`). Tabs are **capability-aware** — unsupported features (e.g. URL tracking on Linux, keystrokes on Wayland) render a blank/disabled state via `CapabilityNotice`.
+The agent detail page (`/agents/:agentId`) shows a header, a side-by-side **live screen + vitals** panel, and a **two-level tab navigation**: five primary sections, each with its own sub-tabs (driven by `frontend/src/lib/agentTabNav.ts`). Tabs are **capability-aware** - unsupported features (e.g. URL tracking on Linux, keystrokes on Wayland) render a blank/disabled state via `CapabilityNotice`.
 
 | Section       | Sub-tabs                                  |
 | ------------- | ----------------------------------------- |
@@ -57,7 +57,7 @@ The live **Screen + activity** view (demand-driven MJPEG) is embedded at the top
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Specs**      | Hardware / OS / agent-version metadata, **plus the [Resource health history](#resource-health-history) charts** (CPU / memory / disk).                          |
 | **Software**   | Installed-software inventory; operators can trigger a fresh collection run. Source varies by platform (Registry on Windows; dpkg/rpm/pacman/flatpak on Linux). |
-| **Scripts**    | Ad-hoc remote scripts — **only if** `ALLOW_REMOTE_SCRIPT_EXECUTION=true` on the server. This is remote code execution; keep off unless you trust the deployment. |
+| **Scripts**    | Ad-hoc remote scripts - **only if** `ALLOW_REMOTE_SCRIPT_EXECUTION=true` on the server. This is remote code execution; keep off unless you trust the deployment. |
 | **Files**      | Remote file browser and downloads; typically starts under the user's Documents folder, with navigation to other drives.                                         |
 
 ### Control
@@ -84,8 +84,8 @@ Screen capture is **demand-driven** to avoid constant overhead. Opening the live
 
 From the **Control** tab, operators and admins can drive the endpoint:
 
-- **Mouse and keyboard input** — forwarded over `/ws/view` → allowlist + RBAC check → the agent's input subsystem.
-- **Power actions** — lock, restart, and shutdown the host.
+- **Mouse and keyboard input** - forwarded over `/ws/view` → allowlist + RBAC check → the agent's input subsystem.
+- **Power actions** - lock, restart, and shutdown the host.
 
 All control commands are validated server-side against a strict allowlist and require the **operator** (or admin) role. **Viewer**-role users receive telemetry only.
 
@@ -112,8 +112,8 @@ A live shell from the dashboard, opened in the **Terminal** sub-tab under Contro
 
 ## System info & software inventory
 
-- **System info / Specs** — CPU/GPU, memory, disk, OS, hostname, and agent version, collected by the agent and shown in the **Specs** tab.
-- **Software inventory** — the installed-software list, collected on demand (operators can request a fresh `CollectSoftware` run). Inventory source is the Windows Registry, or dpkg/rpm/pacman/flatpak on Linux.
+- **System info / Specs** - CPU/GPU, memory, disk, OS, hostname, and agent version, collected by the agent and shown in the **Specs** tab.
+- **Software inventory** - the installed-software list, collected on demand (operators can request a fresh `CollectSoftware` run). Inventory source is the Windows Registry, or dpkg/rpm/pacman/flatpak on Linux.
 
 ---
 
@@ -121,9 +121,9 @@ A live shell from the dashboard, opened in the **Terminal** sub-tab under Contro
 
 URL capture is **Windows-only** (UI Automation reads the active browser URL).
 
-- **Raw URLs** — the **URLs** telemetry tab lists captured URLs as-is.
-- **Analytics** — the **Analytics** tab derives a category mix over time, top sites, and browsing sessions from captured URLs (`/api/agents/:id/analytics/url-categories`, `.../url-sites`, `.../url-sessions`).
-- **URL categorization** — server-side category lists, site→category mappings, and manual **overrides** are managed under **Settings → URL categorization** (`/api/settings/url-categorization/*`). The categorizer is the one server module with unit tests.
+- **Raw URLs** - the **URLs** telemetry tab lists captured URLs as-is.
+- **Analytics** - the **Analytics** tab derives a category mix over time, top sites, and browsing sessions from captured URLs (`/api/agents/:id/analytics/url-categories`, `.../url-sites`, `.../url-sessions`).
+- **URL categorization** - server-side category lists, site→category mappings, and manual **overrides** are managed under **Settings → URL categorization** (`/api/settings/url-categorization/*`). The categorizer is the one server module with unit tests.
 
 ---
 
@@ -133,7 +133,7 @@ The Rules page is a unified hub with five tabs. Rules can be scoped to **all age
 
 | Tab                 | Label                 | What it does                                                                                                                                                                                                                  |
 | ------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `alert-rules`       | **Alert Rules**       | Create alert rules across several **channels** — see [Alerting & monitoring](#alerting--monitoring). Substring or regex match for content channels; threshold/duration for monitoring channels. Matches feed the **Events** feed and optional notifications. |
+| `alert-rules`       | **Alert Rules**       | Create alert rules across several **channels** - see [Alerting & monitoring](#alerting--monitoring). Substring or regex match for content channels; threshold/duration for monitoring channels. Matches feed the **Events** feed and optional notifications. |
 | `app-blocking`      | **App Blocking**      | Block executables/processes by pattern (the agent kills matching processes); optional **schedules** (time windows). Actions appear in **Events** and per-agent app-block views.                                              |
 | `internet-access`   | **Internet Access**   | Restrict outbound internet on the endpoint via firewall policy (Windows Firewall / nftables/firewalld on Linux via a helper). The agent's own connection to Vantyr stays allowed. Optional schedules.                       |
 | `scheduled-scripts` | **Scheduled Scripts** | Server-side cron-style schedules that run scripts on agents at fire windows. **Requires** `ALLOW_REMOTE_SCRIPT_EXECUTION=true` and trusted operators.                                                                       |
@@ -152,13 +152,13 @@ The alert engine (`server/src/alert_rules.rs`) evaluates rules as telemetry arri
 | `url`                | A captured browser URL matches the pattern (substring or regex).                                        |
 | `url_category`       | The categorized URL matches a target category.                                                          |
 | `keys`               | Captured keystroke content matches the pattern.                                                         |
-| `resource`           | **Resource threshold** — a metric (CPU/memory/disk) crosses a comparator/threshold (0–100%), optionally sustained for `duration_secs`. Evaluated on each `metrics` frame. |
+| `resource`           | **Resource threshold** - a metric (CPU/memory/disk) crosses a comparator/threshold (0–100%), optionally sustained for `duration_secs`. Evaluated on each `metrics` frame. |
 | `agent_offline`      | An agent has not been seen for N minutes. Evaluated by a periodic 60s task (no-op unless offline rules exist). |
 
 Additional behavior:
 
-- **Screenshot on match** — content-channel matches can optionally attach a screenshot as evidence, viewable from the Events row.
-- **Home Assistant integration** — matches can be forwarded to Home Assistant for blueprint-driven mobile notifications. See [Home Assistant](Home-Assistant).
+- **Screenshot on match** - content-channel matches can optionally attach a screenshot as evidence, viewable from the Events row.
+- **External notifications** - matches fan out to every configured channel: email (SMTP), Slack, Discord, Microsoft Teams, Telegram, ntfy, Pushover, a generic webhook, and Home Assistant. Channels are configured by server environment variables (secrets stay on the server); **Settings → Alert notification channels** shows live status and a **Send test** button. See **[Notifications](Notifications)** (and [Home Assistant](Home-Assistant) for the HA blueprint).
 - Every match is recorded to `alert_rule_events` and surfaced in both the per-agent **Events** tab and the cross-agent Events feed.
 
 ---
@@ -167,8 +167,8 @@ Additional behavior:
 
 Opt-in per-user TOTP, layered on top of password login (OIDC SSO already covers MFA separately).
 
-- **Setup** — Settings → Two-Factor card (`GET /api/2fa/status`, `POST /api/2fa/setup|enable|disable`). Enabling issues single-use **recovery codes**, shown once and stored Argon2-hashed.
-- **Login** — after password verification, if TOTP is enabled the server returns `401 { totp_required: true }`; the login page then prompts for a TOTP code or a recovery code.
+- **Setup** - Settings → Two-Factor card (`GET /api/2fa/status`, `POST /api/2fa/setup|enable|disable`). Enabling issues single-use **recovery codes**, shown once and stored Argon2-hashed.
+- **Login** - after password verification, if TOTP is enabled the server returns `401 { totp_required: true }`; the login page then prompts for a TOTP code or a recovery code.
 - Enable/disable actions are audited.
 
 ---
@@ -192,7 +192,7 @@ See [Usage](Usage) for the step-by-step.
 | **Auto-update**      | The server can push `set_auto_update` so agents update themselves; per-agent preference in the agent Settings tab.          |
 | **Retention controls** | Age-based pruning for telemetry, resource metrics (`METRICS_RETENTION_DAYS`), and script-execution history (`SCRIPT_EXECUTION_RETENTION_DAYS`); configurable in [Configuration](Configuration). |
 | **RBAC roles**       | **admin** (full management), **operator** (control + scripts), **viewer** (read-only telemetry). Control and admin routes are role-gated. |
-| **Demo mode**        | A complete offline experience (`npm run demo` / `VITE_VANTYR_DEMO_MODE`) backed by scripted data — no server required.       |
+| **Demo mode**        | A complete offline experience (`npm run demo` / `VITE_VANTYR_DEMO_MODE`) backed by scripted data - no server required.       |
 | **Health & metrics** | `GET /healthz`, `GET /readyz`, and an optional Prometheus `GET /metrics` endpoint.                                          |
 
 ---
@@ -230,3 +230,4 @@ The REST surface is defined in `server/src/api/mod.rs`. Examples:
 - Terminal: `GET /ws/terminal?agent_id=&cols=&rows=`
 
 Unauthenticated paths include `GET /healthz`, `GET /readyz`, `GET /metrics` (if enabled), `GET /ws/agent` (token-authenticated), and auth endpoints under `/api/login` and `/api/auth/*`. A dashboard session is required for all other `/api/*` routes and for `/ws/view` and `/ws/terminal`.
+

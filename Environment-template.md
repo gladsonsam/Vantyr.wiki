@@ -1,4 +1,4 @@
-# Environment template (full reference)
+﻿# Environment template (full reference)
 
 A long, copy-pasteable `.env`-style block for advanced / non-Compose setups. Only `POSTGRES_PASSWORD` and `ADMIN_PASSWORD` are required; everything else is shown commented with its default. For per-variable explanations, defaults, and validation rules, see **[Configuration](Configuration)**. To get running fast, see [Deployment](Deployment).
 
@@ -41,7 +41,7 @@ ADMIN_PASSWORD=CHANGE_ME_generate_with_openssl_rand_base64_24
 # Behind a TLS-terminating proxy that forwards X-Forwarded-Proto, set true.
 #ENFORCE_HTTPS=true
 # Force the session cookie Secure flag (auto-detected from TLS otherwise).
-# Do NOT force true on plain HTTP — the browser will drop the cookie.
+# Do NOT force true on plain HTTP - the browser will drop the cookie.
 #COOKIE_SECURE=false
 # Comma-separated browser origins allowed to call the API (empty = same-origin).
 #CORS_ORIGINS=https://dashboard.example.com
@@ -98,11 +98,48 @@ ADMIN_PASSWORD=CHANGE_ME_generate_with_openssl_rand_base64_24
 # ─── Integrations / notifications (optional) ──────────────────────────────────
 # Bearer token for GET /api/integration/agents/live (supports INTEGRATION_API_TOKEN_FILE).
 #INTEGRATION_API_TOKEN=
+#
+# Alert notification channels. Each fired alert rule is delivered to every channel
+# configured below. Set the vars you want and restart; Settings → "Alert
+# notification channels" shows status + a "Send test" button. Secrets stay on the
+# server (no _FILE variant). Full guide: wiki Notifications.
+
+# Email (SMTP): requires SMTP_HOST, SMTP_FROM, SMTP_TO.
+#SMTP_HOST=smtp.example.com
+#SMTP_PORT=587                       # optional; defaults to the port for SMTP_TLS
+#SMTP_FROM=Vantyr <alerts@example.com>
+#SMTP_TO=ops@example.com,oncall@example.com   # comma-separated
+#SMTP_USERNAME=                      # optional (omit for an unauthenticated relay)
+#SMTP_PASSWORD=
+#SMTP_TLS=starttls                   # starttls (default) | implicit | none
+#SMTP_SUBJECT_PREFIX=[Vantyr]        # optional
+
+# Slack / Discord / Microsoft Teams — channel webhook URLs.
+#SLACK_WEBHOOK_URL=https://hooks.slack.com/services/T000/B000/XXXX
+#DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/000/XXXX
+#TEAMS_WEBHOOK_URL=https://outlook.office.com/webhook/XXXX
+
+# Telegram — bot token (@BotFather) + chat id (or @channelusername).
+#TELEGRAM_BOT_TOKEN=123456:ABC-DEF
+#TELEGRAM_CHAT_ID=123456789
+
+# ntfy — full topic URL; token only for protected topics.
+#NTFY_URL=https://ntfy.sh/vantyr-alerts
+#NTFY_TOKEN=
+
+# Pushover — application token + user/group key.
+#PUSHOVER_TOKEN=
+#PUSHOVER_USER_KEY=
+
+# Generic webhook — POST the raw alert JSON to any endpoint.
+#NOTIFY_WEBHOOK_URL=https://example.com/hooks/vantyr
+#NOTIFY_WEBHOOK_AUTH_HEADER=         # "Header: value" pair, or a bare Authorization value
+
 # Home Assistant: fire a custom event on alert-rule matches (URL + token to enable).
 #HOME_ASSISTANT_URL=https://homeassistant.local:8123
 #HOME_ASSISTANT_ACCESS_TOKEN=        # long-lived token (Profile → Security)
 #HOME_ASSISTANT_EVENT_TYPE=vantyr_alert   # must match [a-z0-9_]+
-# ⚠️ Disables TLS verification for HA requests — dev/self-signed only.
+# ⚠️ Disables TLS verification for HA requests - dev/self-signed only.
 #HOME_ASSISTANT_SKIP_TLS_VERIFY=false
 
 # ─── mDNS / LAN auto-discovery (optional) ─────────────────────────────────────
@@ -116,3 +153,4 @@ ADMIN_PASSWORD=CHANGE_ME_generate_with_openssl_rand_base64_24
 ```
 
 See also: [Configuration](Configuration) · [Deployment](Deployment) · [Security](Security) · [OIDC](OIDC) · [Usage](Usage).
+

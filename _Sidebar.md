@@ -11,6 +11,7 @@
 
 **Integrations**
 - [OIDC](OIDC)
+- [Notifications](Notifications)
 - [Home Assistant](Home-Assistant)
 
 **Developers and security**

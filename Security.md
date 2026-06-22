@@ -1,7 +1,7 @@
-# Security
+﻿# Security
 
 Vantyr is a self-hosted endpoint monitoring and remote-control platform. It ships
-with **deliberately powerful, privacy-sensitive capabilities** — screen streaming,
+with **deliberately powerful, privacy-sensitive capabilities** - screen streaming,
 window/URL/activity tracking, keystroke-adjacent telemetry, file transfer, remote
 script execution, and an interactive terminal. Treat every auth, secret,
 enrollment, telemetry, and command-execution surface as security-critical.
@@ -17,7 +17,7 @@ operators. See also [OIDC](OIDC), [Configuration](Configuration),
 
 ---
 
-## ⚠️ Project status — experimental, no professional review
+## ⚠️ Project status - experimental, no professional review
 
 Vantyr is primarily a personal/experimental project. The codebase has **not
 undergone a professional security audit or penetration test**. It is not a
@@ -50,13 +50,13 @@ Include as much as you can:
 - Affected component(s): `vantyr-agent`, `vantyr-server`, `vantyr-dashboard`.
 - Environment details (Windows version, browser, server OS, configuration).
 - Whether the issue is remotely exploitable and what authentication is required.
-- Relevant logs — **redact secrets and personal data**.
+- Relevant logs - **redact secrets and personal data**.
 
 ### Safe harbor
 
-If you act in good faith and follow this policy — no data destruction, no
+If you act in good faith and follow this policy - no data destruction, no
 service disruption, no privacy violations beyond what is strictly necessary to
-demonstrate the issue — we will consider your research authorized for the
+demonstrate the issue - we will consider your research authorized for the
 purpose of reporting.
 
 ### Sensitive data in reports
@@ -71,7 +71,7 @@ synthetic/test accounts and redact wherever possible.
 
 The dashboard is backed by a multi-user, DB-backed identity store
 (`dashboard_users`) with per-session cookies. The **server is always the source
-of truth** — UI route guards are a convenience only.
+of truth** - UI route guards are a convenience only.
 
 ### Passwords
 
@@ -82,7 +82,7 @@ of truth** — UI route guards are a convenience only.
   and `bootstrap_default_admin` never invents one.
 - Anti-lockout protections: the last remaining admin cannot be demoted or
   deleted, and a user cannot delete their own account out from under themselves.
-- **Minimum password length is only 6 characters** — weak. Enforce strong
+- **Minimum password length is only 6 characters** - weak. Enforce strong
   passwords operationally, and prefer 2FA and/or [OIDC](OIDC) SSO for real
   deployments.
 
@@ -117,10 +117,10 @@ rests on the explicit header check** below, not on SameSite.
 Brute-force protection runs **two independent buckets**, and a failure increments
 both:
 
-- **Per-client-IP** — the client IP is resolved through the trusted-proxy
+- **Per-client-IP** - the client IP is resolved through the trusted-proxy
   allowlist (see [Trusted proxies](#trusted-proxies--forwarded-client-ips)), so a
   spoofed `X-Forwarded-For` cannot rotate the key.
-- **Per-username** — keyed by the normalized (lowercased) username, so rotating
+- **Per-username** - keyed by the normalized (lowercased) username, so rotating
   the source IP cannot sidestep the limit on a targeted account.
 
 Defaults: up to **10 failures per 15-minute sliding window**; exceeding either
@@ -140,7 +140,7 @@ to the audit log.
   code (or a recovery code). The API returns `totp_required: true` when a code is
   needed; a wrong code records a login failure against the lockout buckets.
 - Disabling 2FA also requires a valid current TOTP or recovery code.
-- 2FA materially raises the bar on the weak 6-char password minimum — enable it
+- 2FA materially raises the bar on the weak 6-char password minimum - enable it
   for every privileged account.
 
 ---
@@ -162,7 +162,7 @@ must never be trusted.
   key allowlist in `ws_viewer.rs` before anything is forwarded to an agent.
 - The interactive terminal (`/ws/terminal`) requires the **operator** role
   **and** the remote-exec master switch (below).
-- Role changes and password resets should be treated as session-affecting —
+- Role changes and password resets should be treated as session-affecting -
   re-authenticate privileged sessions after a role change.
 
 ---
@@ -176,7 +176,7 @@ must never be trusted.
   expiry-bounded (default 10 minutes), and revocable. `quick_pair`/invite codes
   auto-approve; other codes require admin approval.
 - Brute-force control on enrollment is the **per-IP rate limiter** on the enroll
-  routes — distributed guessing across many IPs is feasible (documented gap).
+  routes - distributed guessing across many IPs is feasible (documented gap).
 - Legacy direct enrollment (`agent_enroll_http.rs`) is retired and returns
   **410 Gone**.
 
@@ -188,8 +188,8 @@ must never be trusted.
 
 ## Remote script execution gating (kill-switch)
 
-Running PowerShell/cmd on agents — ad-hoc, scheduled, or via the interactive
-terminal — is gated behind a **single master switch**:
+Running PowerShell/cmd on agents - ad-hoc, scheduled, or via the interactive
+terminal - is gated behind a **single master switch**:
 
 ```bash
 ALLOW_REMOTE_SCRIPT_EXECUTION=false   # default; remote exec is OFF
@@ -214,7 +214,7 @@ ALLOW_REMOTE_SCRIPT_EXECUTION=false   # default; remote exec is OFF
 - Every server secret supports a **`_FILE` variant** (Docker/Compose secrets),
   resolved by `read_env_or_file`: e.g. `DATABASE_URL_FILE`, `ADMIN_PASSWORD_FILE`,
   `INTEGRATION_API_TOKEN_FILE`. Prefer the `_FILE` form over inline env values, and
-  supply secrets via files or a secrets manager — never bake them into images or commit them.
+  supply secrets via files or a secrets manager - never bake them into images or commit them.
 - Agents do **not** use a shared secret: each device authenticates with its own
   per-device WebSocket bearer token minted at enrollment (see the enrollment model
   above), so there is no `AGENT_SECRET` to manage.
@@ -265,7 +265,7 @@ TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.18.0.0/16
   (or `wss` for WebSocket upgrades). The server uses that header to mark cookies
   `Secure` and to satisfy the HTTPS gate.
 - `COOKIE_SECURE=true` forces the `Secure` cookie attribute even if proxy headers
-  are missing — but the proxy should still terminate real TLS.
+  are missing - but the proxy should still terminate real TLS.
 - Set `ENFORCE_HTTPS=false` **only** for local plain-HTTP testing.
 
 ---
@@ -279,7 +279,7 @@ descriptor / DACL**:
 - **Full control** for `SYSTEM` (`SY`) and `BUILTIN\Administrators` (`BA`).
 - **Read/write** for the resolved interactive console user SID only.
 - If the console-user SID cannot be resolved, it falls back to granting
-  read/write to `Authenticated Users` (`AU`) — a documented, broader fallback.
+  read/write to `Authenticated Users` (`AU`) - a documented, broader fallback.
 
 This prevents arbitrary low-privilege local processes from driving the agent over
 the pipe in the normal (SID-resolved) case.
@@ -301,20 +301,20 @@ the pipe in the normal (SID-resolved) case.
 
 As of the latest review, the following are known and **not** fully mitigated:
 
-1. **Local privilege escalation via the update path** — the privileged service's
+1. **Local privilege escalation via the update path** - the privileged service's
    MSI install validates the staging-path allowlist but **not** the minisign
    signature (the signature is verified only client-side); the staging dir and
    pipe DACL are broad. Re-verify signatures on the privileged side before
    extending this path.
 2. **No on-endpoint consent/notice** for screen/keystroke/URL capture
    (stalkerware / GDPR / wiretap exposure). `ACCEPTABLE_USE.md` is the doc-level
-   mitigation — get informed consent before monitoring real people.
+   mitigation - get informed consent before monitoring real people.
 3. **Agent-token theft ⇒ endpoint RCE** when remote-exec is enabled (no
    agent-side allowlist or audit).
 4. **Pairing-code brute force** is feasible across many source IPs (only per-IP
    rate limiting).
 5. **Insecure default dev posture** (plaintext HTTP, weak default passwords) if
-   you bypass the production guards — see [Deployment](Deployment).
+   you bypass the production guards - see [Deployment](Deployment).
 
 ---
 
@@ -335,7 +335,7 @@ Before exposing Vantyr beyond a trusted lab:
       `OIDC_ALLOWED_GROUPS`.
 - [ ] Keep `ALLOW_REMOTE_SCRIPT_EXECUTION=false` unless you truly need remote
       execution; minimize who holds operator/admin when it is on.
-- [ ] Assign least-privilege roles — use **viewer** for read-only consumers.
+- [ ] Assign least-privilege roles - use **viewer** for read-only consumers.
 - [ ] Set `API_RATE_LIMIT_PER_SECOND` when the dashboard/API is internet-facing.
 - [ ] Lock down enrollment: short pairing-code expiry, revoke unused codes,
       restrict who can approve agents.
@@ -350,3 +350,4 @@ Before exposing Vantyr beyond a trusted lab:
 See **[Configuration](Configuration)** and **[Environment-template](Environment-template)**
 for the full variable reference, and **[Deployment](Deployment)** for production
 topology.
+
