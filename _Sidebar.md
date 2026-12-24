@@ -1,19 +1,23 @@
 **[Home](Home)**
 
-**Install and configure**
+[Features](Features)
+
+**Set up**
 - [Deployment](Deployment)
 - [Configuration](Configuration)
-- [Environment template](Environment-template)
+- [Single sign-on](OIDC)
+- [Security](Security)
 
-**Day to day**
+**Use**
 - [Usage](Usage)
-- [Features](Features)
+- [Recall](Recall)
+- [Rules](Rules)
+- [DNS](DNS)
+- [Network](Network)
 
-**Integrations**
-- [OIDC](OIDC)
+**Alerts**
 - [Notifications](Notifications)
 - [Home Assistant](Home-Assistant)
 
-**Developers and security**
+**Build**
 - [Development](Development)
-- [Security](Security)

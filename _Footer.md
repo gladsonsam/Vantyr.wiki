@@ -1,1 +1,1 @@
-[Vantyr repository](https://github.com/gladsonsam/Vantyr) · [Issues](https://github.com/gladsonsam/Vantyr/issues) · [Wiki home](Home)
+[Vantyr on GitHub](https://github.com/gladsonsam/Vantyr) | [Releases](https://github.com/gladsonsam/Vantyr/releases) | [Report a problem](https://github.com/gladsonsam/Vantyr/issues)

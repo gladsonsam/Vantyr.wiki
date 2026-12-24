@@ -1,310 +1,263 @@
-﻿# Usage
+# Usage
 
-This is the operator's guide to **Vantyr** - signing in, managing users, enrolling
-Windows/Linux agents, navigating the dashboard, and driving the day-to-day
-monitoring and control features. For installation see [Deployment](Deployment); for
-the full feature catalogue see [Features](Features); for hardening see
-[Security](Security) and [OIDC](OIDC).
+This page covers everyday use: accounts, devices, remote control and your data. To install the server first, see [Deployment](Deployment).
 
----
+To look around without a server, run `npm ci` and then `npm run demo` in a copy of the source code. It opens the dashboard with made-up data.
 
-## 1. First login (admin bootstrap)
+## Accounts and roles
 
-Vantyr does **not** ship a default password. On first boot the server reads
-`ADMIN_PASSWORD` (or the legacy `UI_PASSWORD`) and bootstraps a single `admin`
-account. Release builds **refuse to start** without one of these set - see
-[Configuration](Configuration).
+### Create the parent account
 
-1. Open the dashboard in a browser at your server origin (e.g. `https://vantyr.example.com`).
-2. Sign in with username `admin` and the value of `ADMIN_PASSWORD`.
-3. The dashboard calls `POST /api/login`; on success `GET /api/me` hands back a
-   per-tab **CSRF token** (held in `sessionStorage`) that is attached to every
-   mutating request. A `401` anywhere dispatches a session-expired event and
-   returns you to the login screen.
-4. **Change the bootstrap password immediately** and consider enabling
-   [2FA](#11-enabling-2fa-on-your-account).
+1. Open your dashboard address, such as `https://vantyr.example.com`.
+2. On **Create your parent account**, enter a **Username** and a **Password** of at least 12 characters.
+3. Choose **Get started**.
 
-> If `OIDC`/SSO is configured, a **Sign in with SSO** option also appears. Group
-> claims map to roles via `OIDC_ADMIN_GROUP` / `OIDC_OPERATOR_GROUP`. See [OIDC](OIDC).
+You are signed in as an admin. The **Network** page opens first.
 
----
+This screen shows only while there are no accounts. You can also create the first account from your settings file. See [Configuration](Configuration#first-account).
 
-## 2. Creating users & roles
+After 10 wrong passwords in 15 minutes, sign-in is locked for a while.
 
-User management lives at **`/users`** (admin-only).
+### Add a person
+
+1. Go to **Admin > People** and choose **Add person**.
+2. Enter their name. That is enough to assign devices to them.
+3. To let them use the dashboard, turn on **Can sign in** and set a username and a password.
+
+New sign-ins start as **Viewer**. The menu on a person's row has **Edit profile**, **Change role**, **Reset password** and **Linked identities**. Turn **Can sign in** off to stop someone signing in.
+
+To link a person to their devices, open a device and choose **Assign people…** in its **…** menu.
 
 | Role | Can do |
-|---|---|
-| `admin` | Everything: users, rules, groups, settings, enrollment, plus all operator/viewer abilities. |
-| `operator` | View telemetry **and** send remote-control commands (mouse/keyboard, power, terminal, scripts). |
-| `viewer` | Read-only: receives telemetry over the viewer WebSocket but **cannot** control agents. |
+| --- | --- |
+| **Viewer** | See devices, their recorded activity and the live screen. Can't change or control anything, or open Recall. |
+| **Operator** | Everything a viewer can. Also control devices, hear sound, open Recall, files and logs, run scripts and the terminal, and restart, lock or wake devices. |
+| **Admin** | Everything. Only admins add devices, manage people and groups, set rules, block the internet and change settings. |
 
-**To add a user:**
+Recorded activity can include keystrokes, so give even the **Viewer** role with care.
 
-1. Go to **Users** → **Add user**.
-2. Set a username, initial password (minimum 6 characters - pick something
-   stronger), and a role.
-3. Save. The user can change their own password and profile later.
+To sign in with an existing identity provider, see [OIDC](OIDC).
 
-**Notes & guardrails:**
+## Two-factor sign-in
 
-- The server enforces RBAC (`user.is_admin()` / `user.is_operator()`); the UI only
-  mirrors it. Never rely on the UI alone - the server is the source of truth.
-- Anti-lockout protections prevent demoting/deleting the **last admin** and
-  prevent deleting **yourself**.
-- Per-user identity linking (OIDC subjects) is managed from the same page.
+Two-factor sign-in asks for a code from your phone as well as your password. Each person turns it on for their own account.
 
----
+1. Open the account menu at the bottom of the sidebar and choose **Account settings**.
+2. Under **Two-factor sign-in**, choose **Set up**.
+3. Copy the key into your authenticator app, or choose **Open in authenticator app**.
+4. Enter the 6-digit code and choose **Turn on**.
+5. Save the recovery codes. They are shown once, and each works once.
 
-## 3. Enrolling a Windows / Linux agent
+If you lose your phone, sign in with a recovery code.
 
-Vantyr authenticates agents with a **per-device 256-bit bearer token**, issued at
-enrollment approval and stored server-side only as an Argon2 hash. The standard
-flow uses **6-digit pairing codes** - no global shared secret to leak.
+## Add a device
 
-### 3.1 Generate a pairing code (dashboard)
+The agent is the small program that connects a computer to Vantyr. It runs on Windows and on 64-bit Intel or AMD Linux. It needs a secure `wss://` address, so set up [HTTPS](Deployment#https-with-a-reverse-proxy) first.
 
-1. Go to **Settings → Agent enrollment** (`/settings`, admin-only).
-2. Create an **enrollment code**. You can set:
-   - an **expiry** (default ~10 minutes),
-   - a **use count** (single- or multi-use),
-   - the approval mode (some code types `quick_pair`/invite **auto-approve**;
-     standard codes require explicit admin approval).
-3. Copy the **6-digit code**. Codes are stored only as SHA-256 digests, are
-   single-use-decremented, and are revocable.
+### Get a pairing code
 
-### 3.2 Install and run the agent
+1. Go to **Devices** and choose **Enroll agent**.
+2. Choose **Generate code**. The 6-digit code is shown once and works for 10 minutes.
 
-**Windows** uses a dual-process model: a **Session 0 LocalSystem service** owns the
-server WebSocket (and survives the lock screen), and a **per-user companion** does
-the actual capturing and shows the tray + settings window. See [Deployment](Deployment)
-for the MSI install. **Linux** runs as a single headless direct-WebSocket process.
+A device that uses the code is added at once. Under **Options** you can set a name, a longer time, or how many devices may use the code. To cancel a code, go to **Settings > Agents**.
 
-The agent connects to a WebSocket URL ending in **`/ws/agent`**, and **requires
-`wss://`** (TLS) - plain `ws://` is refused:
+A device can also ask to join without a code. It then appears under **Waiting for approval** on the **Devices** page. Choose **Approve** only if you recognise it.
 
+### Windows
+
+1. Download the `.msi` file from the [releases page](https://github.com/gladsonsam/Vantyr/releases) and install it.
+2. The agent window opens. If it doesn't, press **Ctrl+Shift+F12**.
+3. Under **Connection**, choose **Find on network**, or type the **Server URL**, such as `wss://vantyr.example.com/ws/agent`.
+4. Enter the **Pairing code** and choose **Request access**.
+5. Turn on what you want to use. See [Device permissions](#device-permissions).
+
+If **Find on network** finds nothing, see [Let agents find the server](Deployment#let-agents-find-the-server).
+
+### Linux
+
+The Linux agent has no window. Install it as the person who uses the computer, not as root.
+
+1. Download `vantyr-agent-linux-x86_64.tar.gz` from the [releases page](https://github.com/gladsonsam/Vantyr/releases).
+2. Install the agent and its service:
+
+   ```bash
+   tar xzf vantyr-agent-linux-x86_64.tar.gz
+   install -Dm755 vantyr-agent-linux/vantyr-agent ~/.local/bin/vantyr-agent
+   install -Dm644 vantyr-agent-linux/packaging/linux/vantyr-agent.service ~/.config/systemd/user/vantyr-agent.service
+   ```
+
+3. Create `~/.config/vantyr/enroll.json` with your server address and pairing code:
+
+   ```json
+   {
+     "server_url": "wss://vantyr.example.com/ws/agent",
+     "pairing_code": "123456",
+     "agent_name": "linux-pc"
+   }
+   ```
+
+4. Start the agent. It deletes the file once it has paired.
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now vantyr-agent.service
+   ```
+
+5. Turn on what you want to use. See [Device permissions](#device-permissions).
+
+To record keystrokes and idle time, the agent needs access to input devices. Run `sudo usermod -aG input "$USER"`, then sign out and in again.
+
+### Many devices at once
+
+Make one code with enough uses and a longer time. Put an `enroll.json` file like the one above on each computer before the agent starts. On Windows the file goes in `%ProgramData%\Vantyr\`. Give each device its own `agent_name`, because two devices can't share a name.
+
+### Reinstall or replace a computer
+
+Open the device and go to **Settings > General > Move to a new install**. Choose **Get code** and pair the new install with it. The old install is disconnected. The device keeps its history and settings.
+
+## Device permissions
+
+A new device shares nothing until you turn on modules on the device itself. The dashboard can turn a module off under the device's **Settings > Modules**, but never on.
+
+- **Windows:** open the agent window, go to **Security** and tick what you need under **Modules**. Each tick saves at once.
+- **Linux:** run `~/.local/bin/vantyr-agent --module-permission live_screen on`. Use `off` to turn it off. Leave out the name and value to list the current state.
+
+| Group | Modules and their Linux names |
+| --- | --- |
+| Monitoring | Keyboard text `keyboard_text`, Idle activity `idle_activity`, Active window `window_activity`, Browser URLs `browser_urls`, Recall recordings `recall` |
+| Remote control | Live screen `live_screen`, Live audio `live_audio`, Remote input `remote_input`, Clipboard text `clipboard` |
+| Device access | File access `files`, Terminal `terminal`, Scripts `scripts`, Log access `logs` |
+| System and rules | Software inventory `software_inventory`, Resource metrics `resource_metrics`, System details `system_info`, System control `system_control` (lock, restart, shut down), App rules `app_policy`, Network rules `network_policy` |
+
+### The agent window
+
+This window is Windows only. Open it with **Ctrl+Shift+F12**, or **Show Agent Settings** in the tray icon's menu. Closing it leaves the agent running.
+
+To stop others changing it, set a password under **Security**. It is then needed to open the window or choose **Exit agent**.
+
+## Windows and Linux
+
+Most features work on both. These differ:
+
+| Feature | Windows | Linux |
+| --- | --- | --- |
+| Watch the screen | Yes | X11, or Wayland with Hyprland or Sway. Not GNOME or KDE on Wayland. |
+| Take control | Yes | X11 only |
+| See the lock and sign-in screens | Yes | No |
+| Sound | Yes | No |
+| Website history from the agent | Yes | No |
+| App history | Yes | Best on Hyprland, limited elsewhere |
+| App blocking | Yes | Only programs run by the same user |
+| Internet blocking by the agent | Yes | Needs root rights |
+| Restart and shut down | Yes | Only if the system allows that user to |
+| Ctrl+Alt+Del, messages on the device, blocking its mouse and keyboard | Yes | No |
+| Update from the dashboard | Yes | No |
+
+## Find your way around
+
+The **Devices** page lists every device. Filter it with **All**, **Active**, **Away** and **Offline**, or search. It also shows devices without an agent that Vantyr knows from your [network](Network). Press **Ctrl+K** (**⌘K** on a Mac) to search from any page.
+
+In the list view, admins can select several devices to run a script, add them to a group or remove them.
+
+Open a device and the sidebar changes to that device's menu. **All devices** takes you back.
+
+- **Overview** has the live screen, CPU and memory, and activity by day.
+- **Activity** has the timeline, websites, apps, keystrokes, alerts and usage.
+- **Settings** has modules, [Recall](Recall), retention, updates, groups, the icon, and moving or deleting the device.
+
+The other pages, such as **Blocking**, **Software** and **Specs**, do what their names say. **DNS** and **Proxy** appear only if the device uses [DNS](DNS) or [web protection](Network).
+
+The top of the page has **Internet** to block or allow access, and **Power** to lock, restart or shut down. When the device is off, use **Wake on LAN**.
+
+### Groups
+
+Groups let you apply [rules](Rules) to several devices at once. Go to **Fleet > Groups**, choose **Create group** and pick its members. A device follows the rules of every group it is in.
+
+## Remote control
+
+The live screen is on the device's **Overview**. It needs the Live screen module, and Remote input to take control. Choose **Take control** to use its mouse and keyboard, and **Release control** when you finish. Only one person can control a device at a time.
+
+If a device is offline, operators see its last screen.
+
+**Screen tools** has the rest. Some of it is [Windows only](#windows-and-linux).
+
+- **Quality:** **Auto** suits most connections. Pick **Bandwidth saver** on a slow one, or **Sharp** or **Ultra** for small text.
+- **Monitor** and **Zoom:** choose a screen, or zoom in up to 400%.
+- **Keys:** **Ctrl+Alt+Del**, **Task Manager**, **Windows key**, **Alt+Tab** and more.
+- **Notification…:** show a message on the device.
+- **Block the device's mouse and keyboard:** only you can use it while you are in control.
+- **Fullscreen takes control:** on by default. Turn it off to watch in fullscreen without taking control.
+
+**Sound** starts when you take control or go fullscreen. The sound button turns it off, and your choice is remembered. It needs the Live audio module.
+
+**Lock and sign-in screens** work on Windows, including admin prompts.
+
+**Copy and paste** works both ways while you are in control, with the Clipboard text module on. Your browser may ask for permission. If the dashboard is not on HTTPS, use the **Clipboard** button instead.
+
+**Files** dropped on the screen are copied to the device's desktop. This needs the File access module.
+
+**Browser shortcuts** such as **Ctrl+W** go to the device in Chrome and Edge while you are in fullscreen control. Hold **Esc** to leave.
+
+**On a phone or tablet,** open **Screen tools > Touch**. **Direct** taps where you touch. **Trackpad** moves the pointer like a laptop. You can also choose what a tap does, such as **Right click**, **Drag** or **Scroll**. Use the keyboard button to type.
+
+## Files
+
+Open **Files** on the device to browse its drives and folders. You need the operator role and the File access module.
+
+Use **Upload**, or drag files in, to copy files to the device. You can also download, rename, move and delete files. **Delete** is permanent.
+
+## Terminal
+
+The terminal opens a command line on the device: PowerShell on Windows, or the user's own shell on Linux. You need:
+
+- the operator role
+- `ALLOW_REMOTE_SCRIPT_EXECUTION=true` in the server's settings, then a server restart. It is off by default. See [Configuration](Configuration#scripts-and-schedules).
+- the Terminal module on the device
+
+Anyone with terminal access can run any command, so turn it on only if you need it.
+
+## Scripts
+
+**Scripts** runs a script once and shows the result. It needs the same server setting as the terminal, the operator role and the Scripts module.
+
+Choose PowerShell or Command Prompt on Windows, or sh or Bash on Linux, then **Run**. A script is stopped after 2 minutes.
+
+To run one on several devices, select them in the **Devices** list view and choose **Run script**. To run scripts on a schedule, see [Rules](Rules).
+
+## Agent updates
+
+### Windows
+
+- **One device:** open it and go to **Settings > Updates > Update now**. The device must be on, and goes offline for a moment.
+- **All devices:** the **Devices** page shows **Update all** when there is a new version.
+- **Automatic:** turn on **Settings > System > Update Windows agents automatically**. It is off by default. To treat one device differently, use **Update automatically** in that device's **Settings > Updates**.
+
+You can also update from the agent window with **Check for updates**.
+
+### Linux
+
+Update on the device itself. Download and unpack the new release, then run:
+
+```bash
+install -Dm755 vantyr-agent-linux/vantyr-agent ~/.local/bin/vantyr-agent
+systemctl --user restart vantyr-agent.service
 ```
-wss://192.168.1.10:9000/ws/agent
-wss://monitor.example.com/ws/agent
-```
 
-On first run the agent generates a stable `install_id`, can auto-discover the
-server over mDNS on the LAN, and prompts for (or accepts) the pairing code.
+## Data and clearing
 
-To pair, the agent calls the public enrollment endpoints:
+Keystrokes, app activity and website history are kept for 30 days by default. Older data is deleted automatically.
 
-| Step | Endpoint | What happens |
-|---|---|---|
-| Submit code | `POST /api/agent/enrollment/claims` | Agent posts the 6-digit code → server records a **pending claim**. |
-| Poll | `GET /api/agent/enrollment/claims/:id` | Agent polls until the claim is approved/rejected. |
-| (legacy single-shot) | `POST /api/agent/enroll` | One-step claim used by the optional enroll file. |
+- **All devices:** go to **Settings > Data > Keep data for** and enter the days for each kind. Leave a box empty to keep that data forever.
+- **One device:** open it and go to **Settings > Retention**. Leave a box empty to use the setting for all devices, or enter `0` to keep forever.
 
-These routes are **rate-limited per IP** (`GovernorLayer`, ~1/s) to slow
-brute-forcing of pairing codes.
+A shorter time deletes older data, and you can't get it back.
 
-### 3.3 Approve the pending claim (dashboard)
+To remove a device and all its history, open it and go to **Settings > General > Delete**. This can't be undone.
 
-Unless the code auto-approves, an admin must approve the device:
+Recall has its own limits. See [Recall](Recall). For alerts, scripts, performance graphs and the audit log, see [Configuration](Configuration#how-long-to-keep-data).
 
-1. Go to **Settings → Agent enrollment** → **Pending claims**.
-2. Review the claimed machine (name, install id, platform).
-3. Click **Approve** (`POST /settings/agent-enrollment-claims/:id/approve`) or
-   **Reject** (`.../reject`).
-4. On approval the server issues the **per-device WS token**; the agent stores it
-   and reconnects authenticated to `/ws/agent`. The token travels in the
-   `Authorization` header (never the URL).
+## Use it as a phone app
 
-**What happens without pairing?** The agent cannot connect - there is no anonymous
-agent access. (A legacy direct-enroll HTTP path now returns **410 Gone**.) A
-machine with no valid token simply never appears in the **Agents** overview.
+You can install the dashboard like an app if it is on HTTPS. Open it in your phone's browser and choose **Add to Home Screen** or **Install**. In Chrome and Edge you can also use **Settings > Alerts > This browser > Install app**.
 
-### 3.4 Optional: unattended enrollment file
-
-To adopt a machine without typing the code in the agent UI, drop a plaintext
-`enroll.json` containing the 6-digit code under `%ProgramData%\Vantyr\` (Windows).
-On startup the agent claims the code, receives its per-device token, writes its
-encrypted config, and **deletes** `enroll.json`.
-
-### 3.5 Revoking an agent
-
-From the agent's detail view (or via `POST /agents/:id/revoke-credentials`) you can
-revoke its credentials; the device must re-enroll with a fresh code.
-
----
-
-## 4. Agent settings UI & local UI password
-
-**Windows:** the companion process has **no taskbar entry**. Open its Tauri
-settings window with the global hotkey **Ctrl+Shift+F12** (or the tray icon). From
-there you can set the server URL, display name, and enrollment details. Closing the
-window only **hides** it (the service keeps running); use **Exit Agent** to
-terminate. Config is stored at **`%ProgramData%\Vantyr\config.dat`**, encrypted
-at rest with **DPAPI machine scope** + app entropy.
-
-**Local UI password:** to stop someone at the keyboard from opening the agent's
-settings window, set a **local UI password**. It can be managed globally
-(`PUT /settings/local-ui-password`) or per-agent
-(`PUT /agents/:id/local-ui-password`); the server pushes the password hash down to
-the agent (`set_local_ui_password_hash`). When set, the agent prompts for it before
-revealing settings.
-
-Other agent settings pushed from the server and re-applied on every reconnect:
-**auto-update** policy, **network policy** (internet block), **app-block rules**.
-
----
-
-## 5. Navigating the dashboard
-
-| Area | Route | Purpose |
-|---|---|---|
-| **Agents overview** | `/` | Grid/list of all agents with live status, vitals, and quick add. |
-| **Agent detail** | `/agents/:id` | Per-agent two-level tabs (below). |
-| **Rules hub** | `/rules` | Alert rules, app blocking, internet access, scheduled scripts, events. Admin-only. |
-| **Groups** | `/groups` | Agent groups for scoping rules. Admin-only. |
-| **Users** | `/users` | User & role management. Admin-only. |
-| **Settings** | `/settings` | Retention, storage, URL categorization, enrollment, auto-update. |
-| **Logs / Audit** | `/logs` | Operator action history. |
-
-### 5.1 Agent detail tabs
-
-The agent view shows a header, a side-by-side **live screen + vitals** panel, then
-**two-level tabs**: five primary sections, each with sub-tabs.
-
-| Section | Sub-tabs | Content |
-|---|---|---|
-| **Activity** | Timeline · Analytics | Activity timeline (sessions, idle inference) and per-agent analytics. |
-| **Telemetry** | URLs · Keystrokes · Windows · Events | Browsed URLs, captured keystrokes, foreground windows, and the agent's alert/block events. |
-| **System** | Specs · Software · Scripts · Files | Hardware specs + resource history, installed software inventory, ad-hoc scripts, remote file browse. |
-| **Control** | Control · Logs | Remote control surface and log-source tailing. |
-| **Settings** | Settings | Per-agent retention, local UI password, auto-update overrides. |
-
-Tabs are **capability-aware**: Linux agents and feature-limited agents blank or
-disable sub-tabs they don't support (e.g. shells become `sh`/`bash` instead of
-`powershell`/`cmd`). Unknown legacy agents keep the original Windows behavior.
-
-### 5.2 Alerts, Audit, Sessions/Timeline
-
-- **Alerts / Events:** the cross-agent **Events** feed (in the Rules hub) and each
-  agent's **Telemetry → Events** sub-tab list alert-rule and app-block matches,
-  with screenshots where captured.
-- **Audit log** (`/logs`): append-only record of admin/agent-affecting actions
-  (with client IP). There is no delete/truncate endpoint.
-- **Sessions / Timeline:** the **Activity → Timeline** sub-tab reconstructs
-  activity sessions and inferred idle periods from telemetry.
-
----
-
-## 6. Using the Rules hub
-
-The **Rules** page (`/rules`, admin) centralizes all policy. Rules can be scoped to
-agents or [Groups](Features).
-
-| Tab | What it does |
-|---|---|
-| **Alert rules** | Match telemetry channels (keystrokes, URLs, window titles…) against patterns; matches create events (and can fire external notifications to email, Slack, Discord, Teams, Telegram, ntfy, Pushover, webhooks, and Home Assistant - see [Notifications](Notifications)). Per-(rule, agent) cooldown prevents spam. |
-| **App blocking** | Define blocked executables; the agent kills matching processes. View per-agent effective rules and known/seen exes. |
-| **Internet access** | Internet-block rules and schedule windows; enforced on the endpoint (netsh on Windows / nftables on Linux). |
-| **Scheduled scripts** | Scripts that run on a schedule, plus a manual **Run now** trigger. |
-| **Events** | Cross-agent feed of alert-rule and app-block matches. |
-
-**To create an alert rule:** open **Rules → Alert rules → New**, choose the
-channel, enter the match pattern, scope it (agent/group/global), save. Matches then
-appear in **Events** and in each agent's **Telemetry → Events**.
-
-> **Scheduled scripts and `Run now`** both respect the remote-execution
-> kill-switch (below). With it off, the rule exists but never fires a script.
-
----
-
-## 7. Interactive terminal & remote control
-
-Both require an **operator** (or admin) role.
-
-### Remote control
-
-From an agent's **Control** tab, operators can drive **mouse/keyboard** and send
-power commands (**Lock / Restart / Shutdown / Wake-on-LAN**). Control messages flow
-over the viewer WebSocket (`/ws/view`) and are validated against a strict
-per-command allowlist server-side before being forwarded to the agent. Viewers
-receive telemetry only and cannot control.
-
-### Interactive terminal
-
-The **interactive terminal** (`/ws/terminal`) opens a live shell on the endpoint
-(ConPTY on Windows, PTY on Linux). It is **double-gated**:
-
-1. the user must be **operator/admin**, **and**
-2. the server must have **`ALLOW_REMOTE_SCRIPT_EXECUTION=true`**.
-
-Each session is **audited** and its output is routed only to that session (never
-broadcast). Because it is an arbitrary-command shell, treat it as endpoint RCE -
-only enable it in trusted environments.
-
-> **Kill-switch:** `ALLOW_REMOTE_SCRIPT_EXECUTION` (default **false**) is the master
-> switch for **all** code execution on agents - ad-hoc scripts, scheduled scripts,
-> the manual `Run now`, and the terminal. Enabling it is effectively arbitrary code
-> execution on every monitored machine. See [Security](Security).
-
----
-
-## 8. Retention & clearing history
-
-- **Global retention:** **Settings → Retention** sets how long telemetry and
-  auxiliary data (alert events, software snapshots, scheduled-script executions) are
-  kept. A background prune job enforces it on an interval.
-- **Per-agent retention:** override the global policy per agent under the agent's
-  **Settings** tab.
-- **Clear history:** purge a single agent's stored telemetry on demand via
-  **`POST /agents/:id/history/clear`** (exposed from the agent's settings/controls).
-
----
-
-## 9. HTTPS & secure-cookie notes
-
-- **Behind a reverse proxy terminating TLS:** forward `X-Forwarded-Proto: https`
-  and set `ENFORCE_HTTPS=true`. Session cookies are then issued `Secure` +
-  `SameSite=None` (the latter is required for cross-site WebSocket auth), so CSRF
-  protection rests on the per-session `X-CSRF-Token` header check.
-- **WebSocket upgrades:** the proxy may forward `X-Forwarded-Proto: wss`; Vantyr
-  treats `wss` like TLS for HTTPS enforcement.
-- **Plain HTTP (labs only):** set `ENFORCE_HTTPS=false` and do **not** force
-  `COOKIE_SECURE=true` unless browsers actually reach the dashboard over HTTPS.
-- **Agents always need `wss://`** even when the dashboard is served over plain HTTP
-  - terminate TLS on the host (or a dedicated endpoint) agents connect to.
-
-See [Configuration](Configuration) and [Deployment](Deployment) for full env
-details.
-
----
-
-## 10. Demo mode
-
-The dashboard ships an offline **demo mode** (`npm run demo`) that swaps the real
-API for seeded data and a scripted WebSocket stream - useful for exploring the UI
-without a backend. There is no live agent or control in demo mode.
-
----
-
-## 11. Enabling 2FA on your account
-
-Vantyr supports opt-in **TOTP two-factor authentication** per user.
-
-1. Open your account/profile area and choose **Enable 2FA**
-   (`POST /api/2fa/setup`).
-2. Scan the QR code (or enter the secret) into an authenticator app
-   (Google Authenticator, Aegis, 1Password, etc.).
-3. Confirm with a generated 6-digit code (`POST /api/2fa/enable`).
-4. **Store the recovery codes** shown - they are Argon2-hashed and single-use, your
-   only fallback if you lose the authenticator.
-5. After this, login requires your password **and** a current TOTP code. Check
-   status with `GET /api/2fa/status`; disable with `POST /api/2fa/disable`.
-
-Enabling 2FA meaningfully raises account security above the 6-character password
-minimum - recommended for all admin and operator accounts.
-
----
-
-See also: [Features](Features) · [Configuration](Configuration) ·
-[Security](Security) · [OIDC](OIDC) · [Notifications](Notifications) ·
-[Home Assistant](Home-Assistant) · [Deployment](Deployment).
-
+To get alerts on your phone, see [Notifications](Notifications).

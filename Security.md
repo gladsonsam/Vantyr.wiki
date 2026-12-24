@@ -1,353 +1,116 @@
-﻿# Security
+# Security
 
-Vantyr is a self-hosted endpoint monitoring and remote-control platform. It ships
-with **deliberately powerful, privacy-sensitive capabilities** - screen streaming,
-window/URL/activity tracking, keystroke-adjacent telemetry, file transfer, remote
-script execution, and an interactive terminal. Treat every auth, secret,
-enrollment, telemetry, and command-execution surface as security-critical.
+Vantyr is experimental. It can watch screens, record typed text and control devices, and its code has had no professional security review. Don't use it where a break-in would do real harm, and only monitor devices and people you are allowed to.
 
-This page documents the security model and a practical hardening checklist for
-operators. See also [OIDC](OIDC), [Configuration](Configuration),
-[Environment-template](Environment-template), [Deployment](Deployment), and
-[Usage](Usage).
+## Report a problem
 
-> The same vulnerability-reporting policy is committed in the repository as
-> [`SECURITY.md`](https://github.com/gladsonsam/Vantyr/blob/main/SECURITY.md)
-> (with a GitHub Security Advisories link).
+Don't open a public issue. Open the repository's [Security tab](https://github.com/gladsonsam/Vantyr/security) and choose **Report a vulnerability**. If you can't, use a private contact listed on the project's GitHub profile.
 
----
+Say what goes wrong, how to repeat it, which part is affected and whether it needs a sign-in. Leave out real screenshots, typed text, passwords and tokens. Only the latest commit on `main` is supported, and fixes are best effort. The full policy is in [SECURITY.md](https://github.com/gladsonsam/Vantyr/blob/main/SECURITY.md).
 
-## ⚠️ Project status - experimental, no professional review
+## Accounts
 
-Vantyr is primarily a personal/experimental project. The codebase has **not
-undergone a professional security audit or penetration test**. It is not a
-hardened, supported, or certified product.
+| Protection | How it works |
+| --- | --- |
+| Passwords | Stored as Argon2 hashes. The first account needs 12 characters. Accounts added later accept fewer (6 or 8, depending on the screen), so choose long ones yourself. |
+| Sessions | Last one day. The browser holds a random token in a cookie that scripts can't read, and the database holds only its SHA-256 hash. |
+| Ending sessions | Resetting a password, changing a role or turning off **Can sign in** ends that person's sessions. |
+| CSRF | Requests that change something need a token tied to the session. |
+| Sign-in limit | 10 failures in 15 minutes lock the address, the username or both. The dashboard shows how long to wait. A server restart clears the count. |
+| Two-factor | Optional, for each person, under **Account settings > Two-factor sign-in**. You get 10 recovery codes, each good for one sign-in. |
 
-- Do not deploy it on untrusted networks, or against endpoints you are not
-  authorised to monitor, without your own review.
-- Known, deliberately-documented gaps exist (see
-  [Known limitations](#known-limitations-be-honest-about-these)). Read them
-  before exposing the server to the internet.
-- Reports are welcome, but response and patch timelines are **best-effort**.
+Keep the recovery codes. An admin can't switch off someone else's two-factor sign-in from the dashboard.
 
----
+Two-factor applies to password sign-in only. With single sign-on, set it up at your provider.
 
-## Reporting a vulnerability
+### Roles
 
-**Please do not open a public GitHub issue for security vulnerabilities.**
+| Role | Can do |
+| --- | --- |
+| Viewer | Watch live screens and read activity, **including typed text**, alerts and the audit log. Can't control devices or open Recall. |
+| Operator | Also control devices, use files, the terminal and scripts, hear live audio, open Recall and clear a device's history. |
+| Admin | Everything, including people, rules, settings and adding or removing devices. |
 
-Report privately:
+A viewer is not a low-trust guest: there is no way yet to limit someone to certain devices. Rights to the [Network](Network) pages are given separately and don't come with a role.
 
-- **Preferred:** open a **private security advisory** on GitHub
-  (Security → Advisories → "Report a vulnerability") for the repository.
-- **If you can't use advisories:** contact the maintainer through a private
-  channel listed on the project's GitHub profile.
+### Single sign-on
 
-Include as much as you can:
+**If `OIDC_ALLOWED_GROUPS` is empty, everyone your sign-in provider accepts gets a Vantyr account.** They become admin or operator if they are in the groups you mapped, and otherwise **viewer**. A viewer can already see screens and typed text, so set the allowed groups. The list is checked only when the account is first created. See [OIDC](OIDC).
 
-- A clear description of the vulnerability and its impact.
-- Reproduction steps and any proof-of-concept code.
-- Affected component(s): `vantyr-agent`, `vantyr-server`, `vantyr-dashboard`.
-- Environment details (Windows version, browser, server OS, configuration).
-- Whether the issue is remotely exploitable and what authentication is required.
-- Relevant logs - **redact secrets and personal data**.
+## Devices
 
-### Safe harbor
+**Adding a device.** An admin makes a six-digit pairing code. It lasts 10 minutes and works once unless you choose otherwise. A device with a valid code is added straight away. A device that asks without a code waits for an admin to approve it. Attempts are limited per address.
 
-If you act in good faith and follow this policy - no data destruction, no
-service disruption, no privacy violations beyond what is strictly necessary to
-demonstrate the issue - we will consider your research authorized for the
-purpose of reporting.
+**Device tokens.** Each device gets its own random token. The server stores only an Argon2 hash. Agents refuse to connect without TLS (`wss://`).
 
-### Sensitive data in reports
+**Modules.** Each kind of access, such as **Live screen**, **Keyboard text**, **Remote input**, **File access** or **Terminal**, is a module. All modules start off and are turned on at the device:
 
-Do **not** include real screen captures, keystrokes, credentials, tokens, or
-other personal data. If such data is needed to demonstrate the issue, use
-synthetic/test accounts and redact wherever possible.
+- Windows: agent settings, **Security > Modules**.
+- Linux: for example `vantyr-agent --module-permission live_screen on`.
 
----
+The dashboard can turn a module off but has no switch to turn one on. The agent checks modules itself, whatever the server asks. Turn on only what you need.
 
-## Authentication model (dashboard users)
+**Scripts and terminal.** `ALLOW_REMOTE_SCRIPT_EXECUTION` is off by default. While it is off, the server refuses scripts, scheduled scripts and the terminal for every role. Once on, they also need the operator role (admin for scheduled scripts) and the matching module on the device. The switch does not cover files or remote control.
 
-The dashboard is backed by a multi-user, DB-backed identity store
-(`dashboard_users`) with per-session cookies. The **server is always the source
-of truth** - UI route guards are a convenience only.
+**Agent updates.** The Windows agent checks the signature of an update after downloading it.
 
-### Passwords
+## Server
 
-- Passwords are hashed with **Argon2id** before storage; plaintext is never
-  persisted or logged.
-- The release server **refuses to boot without an admin password**
-  (`ADMIN_PASSWORD` / `UI_PASSWORD`); there is no hardcoded or default password,
-  and `bootstrap_default_admin` never invents one.
-- Anti-lockout protections: the last remaining admin cannot be demoted or
-  deleted, and a user cannot delete their own account out from under themselves.
-- **Minimum password length is only 6 characters** - weak. Enforce strong
-  passwords operationally, and prefer 2FA and/or [OIDC](OIDC) SSO for real
-  deployments.
+### HTTPS
 
-### Sessions and cookies
+`ENFORCE_HTTPS` is on unless you turn it off, but both supplied Docker setups turn it off so the first start works. Put a reverse proxy with HTTPS in front, have it send `X-Forwarded-Proto: https`, and set `ENFORCE_HTTPS=true`. Plain requests then get error 426, except the health checks and `/metrics`. Cookies are marked `Secure` on HTTPS.
 
-On successful login the server generates a random session token, stores only its
-**SHA-256 hash** in Postgres (`dashboard_sessions`), and returns the token in a
-cookie:
+The server believes that header from anyone, so only the proxy should be able to reach port 9000.
 
-| Attribute | Value | Notes |
-|-----------|-------|-------|
-| `HttpOnly` | always | not readable from JavaScript |
-| `Secure` | when HTTPS detected | set when `X-Forwarded-Proto: https` or `COOKIE_SECURE=true` |
-| `SameSite` | `None` when Secure, else `Lax` | `None` allows cross-site WebSocket upgrades behind a proxy |
-| `Path` | `/` | |
-| `Max-Age` | `86400` (1 day) | session also has a server-side expiry |
+### Trusted proxies
 
-Because the cookie is `SameSite=None` in HTTPS deployments, **CSRF protection
-rests on the explicit header check** below, not on SameSite.
+Set `TRUSTED_PROXY_CIDRS` to your proxy's exact address. Otherwise everyone behind the proxy shares one sign-in limit, and one person's wrong passwords lock out all. Vantyr uses the first address in `X-Forwarded-For`, so the proxy should replace that header instead of adding to it. In nginx:
 
-### CSRF tokens
-
-- Every session has a per-session CSRF secret (returned from `POST /api/login`
-  and `GET /api/me`).
-- All mutating verbs (`POST` / `PUT` / `PATCH` / `DELETE`) on protected routes
-  require an `X-CSRF-Token` header that matches the session value, compared in
-  **constant time** (`subtle`).
-- WebSocket upgrades remain `GET`-only and are not CSRF-checked.
-
-### Login rate-limiting and per-username lockout
-
-Brute-force protection runs **two independent buckets**, and a failure increments
-both:
-
-- **Per-client-IP** - the client IP is resolved through the trusted-proxy
-  allowlist (see [Trusted proxies](#trusted-proxies--forwarded-client-ips)), so a
-  spoofed `X-Forwarded-For` cannot rotate the key.
-- **Per-username** - keyed by the normalized (lowercased) username, so rotating
-  the source IP cannot sidestep the limit on a targeted account.
-
-Defaults: up to **10 failures per 15-minute sliding window**; exceeding either
-bucket returns `429 Too Many Requests` with a `Retry-After` header until the
-window drains. Lockout, rate-limit, and login success/failure events are written
-to the audit log.
-
-### Two-factor authentication (TOTP + recovery codes)
-
-2FA is **opt-in, per user**:
-
-- A user starts enrollment, scans the returned `otpauth://` URI (or secret) into
-  an authenticator app, then confirms a code to **enable** TOTP.
-- On enable, the server issues **10 single-use recovery codes**, shown exactly
-  once. Recovery codes are stored **Argon2-hashed** and consumed atomically.
-- After 2FA is enabled, login requires the password **and** a valid 6-digit TOTP
-  code (or a recovery code). The API returns `totp_required: true` when a code is
-  needed; a wrong code records a login failure against the lockout buckets.
-- Disabling 2FA also requires a valid current TOTP or recovery code.
-- 2FA materially raises the bar on the weak 6-char password minimum - enable it
-  for every privileged account.
-
----
-
-## Roles and RBAC
-
-Three roles (`DashboardRole`) gate what a session can do. Enforcement lives on the
-**server** (`AuthUser::is_admin()` / `is_operator()`); the frontend mirrors it but
-must never be trusted.
-
-| Role | Read telemetry | Remote control / scripts / terminal | User & system administration |
-|------|:--:|:--:|:--:|
-| **admin** | ✅ | ✅ | ✅ (manage users/roles, settings, enrollment) |
-| **operator** | ✅ | ✅ | ❌ |
-| **viewer** | ✅ | ❌ | ❌ |
-
-- **Viewers cannot remote-control endpoints.** Agent control commands are
-  operator-gated **and** validated against a strict per-command allowlist plus a
-  key allowlist in `ws_viewer.rs` before anything is forwarded to an agent.
-- The interactive terminal (`/ws/terminal`) requires the **operator** role
-  **and** the remote-exec master switch (below).
-- Role changes and password resets should be treated as session-affecting -
-  re-authenticate privileged sessions after a role change.
-
----
-
-## Agent enrollment & per-device WebSocket tokens
-
-- Agents authenticate to `/ws/agent` with a **per-device 256-bit bearer token**
-  sent in the `Authorization` header (never in the URL). The server stores only
-  an **Argon2 hash** of each token. Tokens are issued at enrollment approval.
-- **Pairing codes** are 6-digit, **SHA-256-digested at rest**, single-use,
-  expiry-bounded (default 10 minutes), and revocable. `quick_pair`/invite codes
-  auto-approve; other codes require admin approval.
-- Brute-force control on enrollment is the **per-IP rate limiter** on the enroll
-  routes - distributed guessing across many IPs is feasible (documented gap).
-- Legacy direct enrollment (`agent_enroll_http.rs`) is retired and returns
-  **410 Gone**.
-
-> **Threat model:** a stolen agent token is effectively a full RCE foothold on
-> that endpoint when remote-exec is enabled (no agent-side command allowlist or
-> on-endpoint audit). Protect agent tokens accordingly and rotate on suspicion.
-
----
-
-## Remote script execution gating (kill-switch)
-
-Running PowerShell/cmd on agents - ad-hoc, scheduled, or via the interactive
-terminal - is gated behind a **single master switch**:
-
-```bash
-ALLOW_REMOTE_SCRIPT_EXECUTION=false   # default; remote exec is OFF
+```nginx
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
 ```
 
-- Default is **off**. When off, every execution entry point refuses:
-  - ad-hoc "run script now" (`api/software_scripts.rs`),
-  - scheduled-script manual trigger and background fire (`scheduler.rs`),
-  - the interactive terminal (`/ws/terminal`), which additionally requires the
-    **operator** role and is per-session audited (output is routed only to the
-    requesting session, never broadcast).
-- Agent-side, scripts run with `-ExecutionPolicy Bypass` and the agent supports
-  arbitrary-path file read/write/delete and power commands. **There is no
-  agent-side allowlist and no on-endpoint audit log.**
-- Leave this switch **off** unless you genuinely need remote execution, and
-  restrict who holds operator/admin when it is on.
+### Secrets and keys
 
----
+| What | Where it is kept |
+| --- | --- |
+| Database URL, admin password, integration token | An environment variable, or a file named with `_FILE`, such as `ADMIN_PASSWORD_FILE`. |
+| `OIDC_*` and notification channel secrets | Environment only. `_FILE` does not work for these. |
+| Router sign-in | Encrypted (AES-256-GCM) in the database. The key is in a private folder outside it (`VANTYR_CONTROLLER_KEY_DIR`). |
+| Browser notification keys | A file only the server can read (`VANTYR_NOTIFICATION_KEY_DIR`), unless you supply your own keys. |
+| Recall pictures | Not encrypted unless you set up a keyring. See [Recall](Recall). |
+| Agent settings and token | Windows: encrypted for that machine. Linux: a plain file only its user can read. |
 
-## Secrets handling
-
-- Every server secret supports a **`_FILE` variant** (Docker/Compose secrets),
-  resolved by `read_env_or_file`: e.g. `DATABASE_URL_FILE`, `ADMIN_PASSWORD_FILE`,
-  `INTEGRATION_API_TOKEN_FILE`. Prefer the `_FILE` form over inline env values, and
-  supply secrets via files or a secrets manager - never bake them into images or commit them.
-- Agents do **not** use a shared secret: each device authenticates with its own
-  per-device WebSocket bearer token minted at enrollment (see the enrollment model
-  above), so there is no `AGENT_SECRET` to manage.
-- **OIDC secrets are an exception:** the OIDC loader reads the plain `OIDC_*`
-  environment variables only (it does **not** consult `OIDC_*_FILE`). See
-  [OIDC](OIDC).
-- Secret comparisons are constant-time (`secrets.rs` / `subtle`).
-- The **integration API** (`GET /api/integration/agents/live`) is protected by
-  `Authorization: Bearer <INTEGRATION_API_TOKEN>` and is only exposed when that
-  variable is set.
-- The **agent config is encrypted at rest** with Windows **DPAPI machine scope**
-  plus app-specific entropy (`%ProgramData%\Vantyr\config.dat`), so the stored
-  connection policy/token is not plaintext on disk.
-- **Never log** session tokens, agent tokens, enrollment/pairing codes, OIDC
-  tokens, passwords, recovery codes, keystrokes, or full sensitive payloads.
-
----
-
-## Trusted proxies & forwarded client IPs
-
-Security decisions that depend on the client IP (login lockout keys, audit IPs)
-must not trust attacker-controlled forwarding headers by default.
-
-```bash
-# Comma/space-separated CIDRs or IPs of reverse proxies you trust.
-# Empty (default) = trust nobody; key on the direct TCP peer.
-TRUSTED_PROXY_CIDRS=10.0.0.0/8,172.18.0.0/16
-```
-
-- When **empty (the default)**, forwarded headers are ignored for security
-  decisions and the direct TCP peer is used.
-- When set, `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` are honored
-  **only** when the immediate peer is inside the allowlist. This stops a spoofed
-  `X-Forwarded-For` from rotating the login-lockout key.
-- Invalid CIDR/IP entries cause the server to **fail fast at startup** rather
-  than silently mis-parse.
-- **Always set this to your proxy's address(es)** when deploying behind a reverse
-  proxy, otherwise IP-based lockout keys all collapse to the proxy IP.
-
----
-
-## TLS / HTTPS enforcement
-
-- **HTTPS is enforced by default** (`ENFORCE_HTTPS` is treated as `true` when
-  unset). Non-HTTPS requests get `426 Upgrade Required`; only `/healthz`,
-  `/readyz`, and `/metrics` are exempt.
-- Terminate TLS in a reverse proxy and forward `X-Forwarded-Proto: https`
-  (or `wss` for WebSocket upgrades). The server uses that header to mark cookies
-  `Secure` and to satisfy the HTTPS gate.
-- `COOKIE_SECURE=true` forces the `Secure` cookie attribute even if proxy headers
-  are missing - but the proxy should still terminate real TLS.
-- Set `ENFORCE_HTTPS=false` **only** for local plain-HTTP testing.
-
----
-
-## Agent IPC hardening
-
-The agent's local control channel is a Windows named pipe
-(`\\.\pipe\VantyrAgentIpc`), created with an explicit **SDDL security
-descriptor / DACL**:
-
-- **Full control** for `SYSTEM` (`SY`) and `BUILTIN\Administrators` (`BA`).
-- **Read/write** for the resolved interactive console user SID only.
-- If the console-user SID cannot be resolved, it falls back to granting
-  read/write to `Authenticated Users` (`AU`) - a documented, broader fallback.
-
-This prevents arbitrary low-privilege local processes from driving the agent over
-the pipe in the normal (SID-resolved) case.
-
----
+[Configuration](Configuration) lists the settings. Back up the key folders with the database.
 
 ## Audit log
 
-- `audit_log` is **append-only at the API layer** (no delete/truncate endpoint).
-- Admin/agent-affecting actions go through `db::insert_audit_log_traced`, with the
-  client IP passed via `helpers::audit_ip`.
-- It is **not tamper-evident** (it lives in the same database), and WS-control
-  actions currently record `client_ip = None`. Ship audit data off-box if you
-  need stronger guarantees.
+**Audit log** records sign-ins and failed attempts, account changes, remote control, terminal sessions, scripts, and who viewed activity or searched Recall. Network changes are listed under **Network > Change history**.
 
----
+The dashboard can't edit or delete entries. They are kept forever unless you set `VANTYR_AUDIT_DAYS` (at least 30). Each device and account entry is also written to the server log, so you can keep a copy elsewhere.
 
-## Known limitations (be honest about these)
+## Known limits
 
-As of the latest review, the following are known and **not** fully mitigated:
+- **The database is not encrypted by Vantyr.** Typed text, addresses, the text found in Recall pictures and two-factor secrets are readable to anyone with the database or a backup. Encrypt the disk and the backups.
+- **The server can read everything**, including encrypted Recall pictures. This is not end-to-end encryption.
+- **Whoever controls the server controls the devices**, as far as their modules allow. With terminal, scripts, files or remote input on, that can mean the whole device, including its module switches.
+- **An agent password protects the settings window only.** Someone running programs as that user can get around it.
+- **The Windows update signature is not checked again** by the service that installs the update. A program already running on that PC might abuse this.
+- **The audit log is not tamper-proof.** Someone with database access can change it, and the addresses in it can be faked unless your proxy replaces `X-Forwarded-For`.
+- **`/metrics` needs no sign-in.** Block it at the proxy or set `METRICS_ENABLED=false`.
+- **Removing someone at your sign-in provider does not end their open session**, which can last up to a day. Turn off **Can sign in** too.
 
-1. **Local privilege escalation via the update path** - the privileged service's
-   MSI install validates the staging-path allowlist but **not** the minisign
-   signature (the signature is verified only client-side); the staging dir and
-   pipe DACL are broad. Re-verify signatures on the privileged side before
-   extending this path.
-2. **No on-endpoint consent/notice** for screen/keystroke/URL capture
-   (stalkerware / GDPR / wiretap exposure). `ACCEPTABLE_USE.md` is the doc-level
-   mitigation - get informed consent before monitoring real people.
-3. **Agent-token theft ⇒ endpoint RCE** when remote-exec is enabled (no
-   agent-side allowlist or audit).
-4. **Pairing-code brute force** is feasible across many source IPs (only per-IP
-   rate limiting).
-5. **Insecure default dev posture** (plaintext HTTP, weak default passwords) if
-   you bypass the production guards - see [Deployment](Deployment).
+## Checklist
 
----
-
-## Operator hardening checklist
-
-Before exposing Vantyr beyond a trusted lab:
-
-- [ ] Run a reverse proxy with real TLS; keep `ENFORCE_HTTPS=true` and forward
-      `X-Forwarded-Proto: https` / `wss`.
-- [ ] Set `COOKIE_SECURE=true` (belt-and-suspenders with the proxy header).
-- [ ] Set `TRUSTED_PROXY_CIDRS` to your proxy's address(es) so lockout/audit IPs
-      are accurate and unspoofable.
-- [ ] Provide all secrets via `*_FILE` (Docker secrets), not inline env.
-- [ ] Set a strong `ADMIN_PASSWORD` (the 6-char minimum is not enough); rotate it.
-- [ ] **Enable TOTP 2FA** on every admin/operator account; store recovery codes
-      offline.
-- [ ] Prefer [OIDC](OIDC) SSO and constrain provisioning with
-      `OIDC_ALLOWED_GROUPS`.
-- [ ] Keep `ALLOW_REMOTE_SCRIPT_EXECUTION=false` unless you truly need remote
-      execution; minimize who holds operator/admin when it is on.
-- [ ] Assign least-privilege roles - use **viewer** for read-only consumers.
-- [ ] Set `API_RATE_LIMIT_PER_SECOND` when the dashboard/API is internet-facing.
-- [ ] Lock down enrollment: short pairing-code expiry, revoke unused codes,
-      restrict who can approve agents.
-- [ ] Protect/rotate agent tokens and `INTEGRATION_API_TOKEN`.
-- [ ] Ship `audit_log` off-box; monitor for `login_rate_limited`,
-      `login_2fa_failed`, and `oidc_provisioning_denied` events.
-- [ ] Get **informed consent** before capturing screen/keystroke/URL data; review
-      `ACCEPTABLE_USE.md`.
-
----
-
-See **[Configuration](Configuration)** and **[Environment-template](Environment-template)**
-for the full variable reference, and **[Deployment](Deployment)** for production
-topology.
-
+1. Keep Vantyr on your home network or a VPN if you can.
+2. Use HTTPS, set `ENFORCE_HTTPS=true` and `TRUSTED_PROXY_CIDRS`, and close port 9000 to everything but the proxy.
+3. Use long passwords, and turn on two-factor sign-in for admins and operators.
+4. With single sign-on, set `OIDC_ALLOWED_GROUPS`.
+5. Give each person the lowest role that works.
+6. Leave `ALLOW_REMOTE_SCRIPT_EXECUTION` off unless you use it.
+7. Turn on only the modules you need on each device.
+8. Revoke unused pairing codes under **Settings > Agents**.
+9. Encrypt the server's disk, the Recall pictures and the backups.
+10. Set `API_RATE_LIMIT_PER_SECOND` and block `/metrics` if the dashboard is on the internet.
+11. Tell people what is recorded on their device.

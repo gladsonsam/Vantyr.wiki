@@ -1,193 +1,170 @@
-﻿# Development
+# Development
 
-Local development guide for **Vantyr**. The stack is a Rust/Axum/Tokio/SQLx-PostgreSQL server (the only root Cargo workspace member), a Windows/Linux Rust agent with a Tauri React settings UI, and a React 19 + TypeScript + Vite dashboard.
+## What you need
 
-See also: [Deployment](Deployment) · [Configuration](Configuration) · [Environment-template](Environment-template) · [Usage](Usage) · [Security](Security)
-
----
-
-## Prerequisites
-
-| Tool | Version | For |
-|------|---------|-----|
-| Rust toolchain | stable (`rustup`) | server + agent |
-| Node.js | 20 | dashboard (`frontend/`) and agent settings UI (`agent/ui-src/`) |
-| PostgreSQL | 16 | server database |
-
-For the quickest look at the UI, **no Rust or PostgreSQL is needed** - run the dashboard in demo mode (below).
-
----
-
-## Project layout
-
-```
-.
-├─ Cargo.toml            # root workspace - only member is `server` (vantyr-server)
-├─ docker-compose.yml    # server + postgres for production / integration
-├─ .env.example          # full commented config template
-├─ server/               # Rust/Axum API + serves the built dashboard
-│  ├─ src/               # main.rs (router/middleware), api/, ws_*.rs, db.rs, auth.rs …
-│  └─ migrations/        # 55+ SQL migrations, run at startup (embedded)
-├─ frontend/             # React 19 + TS + Vite dashboard (built into static files)
-└─ agent/                # Rust endpoint agent (EXCLUDED from the root workspace)
-   └─ ui-src/            # Tauri React settings UI
-```
-
-The root `package.json` provides convenience shortcuts: `npm run dev` (dashboard), `npm run demo` (dashboard demo mode), `npm run agent:dev|build|ui`.
-
----
-
-## Server (Rust)
+- Rust stable, with `rustfmt` and `clippy`.
+- Node 26 and npm.
+- Docker, for the test database.
+- [just](https://just.systems) for the shortcuts below, and [cargo-nextest](https://nexte.st) for the server tests.
+- `sqlx-cli` 0.9 if you change SQL.
 
 ```bash
-# from the repo root
-cargo run -p vantyr-server      # or: cd server && cargo run
+git clone https://github.com/gladsonsam/Vantyr.git
+cd Vantyr
+npm ci
+just          # Lists every recipe.
 ```
 
-- Reads config from the environment via `ServerConfig::from_env` (`server/src/config.rs`, fail-fast validated). The simplest path is to copy `.env.example` to `.env` and export it, or set `DATABASE_URL` and `ADMIN_PASSWORD` inline.
-- `DATABASE_URL` must be `postgres://…` / `postgresql://…`. Default is `postgres://monitor:monitor@localhost:5432/monitor`. Bring up just Postgres with `docker compose up -d db` if you don't have one locally.
-- **Migrations from `server/migrations/` run automatically on startup.**
-- Listens on `LISTEN_ADDR` (default `0.0.0.0:9000`).
+One `npm ci` at the root covers the dashboard, the agent settings screen and the shared components.
 
-Common commands (run from the repo root):
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `server/` | Rust server and database migrations. |
+| `protocol/` | Message types shared by server and agent. |
+| `agent/` | Windows and Linux agent. Its settings screen is in `agent/ui-src/`. |
+| `frontend/` | React dashboard. |
+| `packages/` | Shared UI components and lint rules. |
+| `crates/` | DNS server, web proxy, UniFi connection and other network code. |
+| `deploy/home/` | Docker setup with DNS. |
+| `tests/`, `tools/` | Frontend tests, and release, backup and test scripts. |
+
+The agent is not part of the root Cargo workspace. Use `--manifest-path agent/Cargo.toml`.
+
+## Run it
+
+**Dashboard only, with made-up data:**
 
 ```bash
-cargo fmt --all
-cargo check -p vantyr-server
-cargo clippy -p vantyr-server --all-targets
-cargo test  -p vantyr-server
+just demo
 ```
 
----
-
-## Dashboard (React + Vite)
+**Server and dashboard:**
 
 ```bash
-cd frontend
-npm install
-npm run dev          # Vite dev server, proxies /api and /ws to localhost:9000
+just db-up        # Prints the DATABASE_URL to export.
+export DATABASE_URL=postgres://vantyr:vantyr@127.0.0.1:55432/vantyr
+SQLX_OFFLINE=true ENFORCE_HTTPS=false cargo run -p vantyr-server --bin vantyr-server
 ```
 
-`vite.config.ts` proxies `/api` and `/ws` to `http://localhost:9000`, so run the server alongside it (no CORS config needed).
-
-### Demo mode (no backend)
+The server creates its tables and listens on port 9000. In a second terminal, start the dashboard:
 
 ```bash
-cd frontend
-npm run dev:demo     # http://localhost:5173 - runs entirely on mock data
+just dev
 ```
 
-`dev:demo` runs Vite with `--mode demo` on **port 5173** and needs **no backend or database** - the fastest way to see the UI. (`npm run demo` from the repo root does the same thing.)
+Open the address Vite prints. It passes `/api` and `/ws` on to port 9000. The database lives in memory, so it is empty after its container stops.
 
-Other frontend scripts:
+**Dashboard against a server that is already running:**
+
+```bash
+echo 'VANTYR_API_TARGET=https://vantyr.example.com' > frontend/.env.live.local
+just dev-live
+```
+
+This is the real server. What you change there is really changed.
+
+## Checks and tests
 
 | Command | Does |
-|---------|------|
-| `npm run build` | `tsc -b && vite build` - type-check + production build into `dist/` |
-| `npm run build:demo` | demo-mode production build |
-| `npm run lint` / `npm run lint:fix` | ESLint |
-| `npm run test` | Vitest (very few tests exist today) |
-| `npm run preview` | preview the production build |
+| --- | --- |
+| `just quick` | Formatting, lint and types. The same as CI on `main`. |
+| `just server` | Formatting, Clippy and tests for the server and crates. Needs `DATABASE_URL`. |
+| `just frontend` | Lint, types and builds, including the demo. |
+| `npm run test:frontend` | Dashboard tests. |
+| `just agent-ui`, `just agent` | The agent's settings screen, and the agent on your system. |
+| `just check` | Server, SQL cache, dashboard and agent. Slow and heavy. |
+| `just db-down` | Removes the test database. |
 
----
+[server/docs/testing.md](https://github.com/gladsonsam/Vantyr/blob/main/server/docs/testing.md) explains the database tests and what is worth testing.
 
-## Agent (Rust + Tauri)
+After some changes you must commit generated files too:
 
-The agent lives in `agent/` and is **excluded from the root Cargo workspace** - always build it from its own manifest, not from the repo root. The Tauri settings UI (`agent/ui-src/`) must be built first because `tauri-build` expects its `dist/` to exist.
+- SQL query: `just sqlx-prepare` updates `server/.sqlx`. See [database.md](https://github.com/gladsonsam/Vantyr/blob/main/server/docs/database.md).
+- Server type used by the dashboard: `just types`.
+- Schema: add a new file in `server/migrations`. Don't edit one that has been released.
 
-### Windows (native)
+## Agent
 
-```bash
-npm --prefix agent/ui-src ci          # once
-npm --prefix agent/ui-src run build   # build the settings UI
-
-cargo fmt   --manifest-path agent/Cargo.toml --all
-cargo check --manifest-path agent/Cargo.toml
-cargo build --manifest-path agent/Cargo.toml   # or: cd agent && cargo build
-```
-
-Many agent modules are `#[cfg(target_os = "windows")]` (the dual-process Session-0 service + user-session companion model). `Ctrl+Shift+F12` opens the settings webview; `--no-ui` / `AGENT_NO_UI` runs headless.
-
-### Linux
-
-The agent also builds on Linux (headless direct-WS runtime). The desktop build needs X11/XCB, dbus, PipeWire, Wayland, xkbcommon and EGL dev packages - see the `agent-linux` job in `.github/workflows/ci.yml` for the exact `apt-get install` list. Then:
+**Windows.** Install the Rust MSVC toolchain. `nasm` is optional and makes the video encoder faster.
 
 ```bash
-cargo check --manifest-path agent/Cargo.toml
+npm run build -w agent/ui-src
+cargo test --manifest-path agent/Cargo.toml --locked
+npm run agent:dev      # Run it.
+npm run agent:build    # Build the installer. Needs WiX.
 ```
 
-### Cross-compiling Windows release MSIs
+**Linux.** Install the packages listed in the `justfile`, plus `clang`, `libclang-dev` and `nasm`, then run `just agent` from the repository root. Inside `agent/`, plain Cargo commands build for Windows, so pass `--target x86_64-unknown-linux-gnu` there. The [Linux agent guide](https://github.com/gladsonsam/Vantyr/blob/main/agent/packaging/linux/README.md) covers installing a build and what works on Linux.
 
-Release MSIs are produced with **`cargo xwin`** + **WiX** (`agent/wix/`) in `.github/workflows/release-agent-windows.yml`. `cargo-xwin` lets you target `x86_64-pc-windows-msvc` from Linux without a Windows host. Updater artifacts are signed with **minisign** (`TAURI_SIGNING_PRIVATE_KEY`); the MSI itself is **not** Authenticode-signed, so SmartScreen shows "Unknown Publisher".
+**Check the Windows build from Linux:**
 
----
+```bash
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin
+just agent-windows
+```
 
-## CI
+The first run downloads the Windows SDK. This only checks that the code compiles. For a program you can run, use the `agent-test-build` workflow.
 
-`.github/workflows/ci.yml` runs on pull requests and pushes to `main`/`dev`:
+## GitHub workflows
 
-| Job | Runner | Steps |
-|-----|--------|-------|
-| `server (rust)` | ubuntu | `cargo fmt --all --check`*, `cargo clippy -p vantyr-server`*, `cargo check -p vantyr-server`, `cargo test -p vantyr-server` |
-| `frontend (react)` | ubuntu | `npm ci`, `npm run lint`*, `npm run build` (type-check + build) |
-| `agent (windows)` | windows | build `agent/ui-src`, `cargo fmt`*, `cargo check --manifest-path agent/Cargo.toml` |
-| `agent (linux)` | ubuntu | install desktop build deps, `cargo fmt`*, `cargo check --manifest-path agent/Cargo.toml` |
+| Workflow | Runs | Does |
+| --- | --- | --- |
+| `ci.yml` | On every push to `main`, or by hand | Formatting, lint and types only. No tests. |
+| `full-validation.yml` | By hand, and inside every release | Clippy, all tests, SQL cache, generated types, dashboard builds, and the agent on Windows and Linux. |
+| `agent-test-build.yml` | By hand | Builds an unsigned Windows agent, tries it on a real desktop, and keeps the program, pictures and logs for 3 days. |
+| `react-doctor.yml` | By hand | Checks the React code. |
+| `release.yml` | On a pushed `v*` tag | Runs full validation, builds everything and prepares a draft release. |
+| `release-publish.yml` | When a release is published | Points the server image's `latest` tag at that release. |
+| `release-resume.yml` | By hand | Finishes a release whose checks and agent builds passed but a later step failed. |
 
-\* `fmt` / `clippy` / `lint` steps are `continue-on-error: true` (advisory) until the tree is clean. The `check`/`test`/`build` steps are hard gates.
+`ci.yml` does not run on pull requests or other branches. Run `full-validation.yml` on a branch before merging anything large.
 
-Release workflows (tag `v*` only): `release-server-docker.yml` (builds/pushes the GHCR server image), `release-agent-windows.yml` and `release-agent-linux.yml` (agent installers).
+## Make a release
 
----
+1. On `main`, set the version and commit it:
 
-## HTTP API and WebSocket overview
+   ```bash
+   python3 tools/release_stamp.py v1.2.3 --stable
+   git commit -am "Set release version to 1.2.3"
+   git push
+   ```
 
-Routes are assembled in `server/src/main.rs`; the authoritative dashboard route list is `server/src/api/mod.rs`. There is no `/api/v1` prefix and no OpenAPI spec - action endpoints are mostly `POST .../verb`.
+2. Tag that commit and push the tag:
 
-### Unauthenticated / special-case HTTP
+   ```bash
+   git tag v1.2.3
+   git push origin v1.2.3
+   ```
 
-| Path | Purpose |
-|------|---------|
-| `GET /healthz` | Liveness (always allowed, even with `ENFORCE_HTTPS=true`). |
-| `GET /readyz` | Readiness (includes DB check). |
-| `GET /metrics` | Prometheus metrics when `METRICS_ENABLED=true`. |
-| `POST /api/login` · `POST /api/logout` | Dashboard session; login returns `{ csrf_token }` and sets the HttpOnly `session` cookie. |
-| `GET /api/auth/status` · `/api/auth/config` | Session + OIDC discovery. |
-| `GET /api/auth/oidc/login` · `/api/auth/oidc/callback` | OIDC SSO. |
-| `POST /api/agent/enroll` | Exchange an enrollment code for a per-device agent token (per-IP rate-limited via `GovernorLayer`). |
-| `GET /api/integration/agents/live` | Optional JSON feed when `INTEGRATION_API_TOKEN` is set (`Authorization: Bearer …`). |
+3. Wait for `release.yml`. It makes a draft release with the Windows installer, the Linux agent, update information and checksums.
+4. Check that the draft has a `RELEASE_READY.json` file. It is added last, when every check and build has passed. **Never publish a draft without it.**
+5. Edit the notes and publish.
 
-### Authenticated REST (`/api/*`)
+Publishing moves the server image's `latest` tag to this version, and Windows agents start to see the update. Until then, only `ghcr.io/gladsonsam/vantyr/server:v1.2.3` has the new server.
 
-Nested under `/api` behind a session cookie, with a per-session **CSRF token** required on `POST`/`PUT`/`PATCH`/`DELETE` (header `X-CSRF-Token: <csrf_token>`). Major groups: agents & telemetry (`/api/agents`, `…/info|windows|keys|urls|activity|screen|mjpeg|logs|analytics`), rules & policy (`/api/alert-rules`, `/api/agent-groups`, `/api/app-block-rules`, `/api/internet-block-rules`, `/api/scheduled-scripts`), users & audit (`/api/users`, `/api/audit`), and settings (`/api/settings/…` - retention, enrollment tokens, storage, capabilities, URL categorization, 2FA).
+Only plain versions such as `v1.2.3` are accepted. Signing the installer needs the `TAURI_SIGNING_PRIVATE_KEY` secret in the repository. If a step fails after the checks and agent builds passed, run `release-resume.yml` from `main` with the tag and the number of the failed run.
 
-### WebSocket channels
+## Server connections
 
-| Path | Purpose |
-|------|---------|
-| `GET /ws/agent` | Endpoint agent connection - bearer-auth'd inside the handler. Carries telemetry up (keys, window/URL focus, AFK, software, MJPEG frames) and commands down (capture, policy, run-script, power). |
-| `GET /ws/view` | Dashboard viewer stream (requires a session when auth is enforced). Only `operator`/`admin` users may send agent-control commands; `viewer` users receive telemetry only. |
+| Path | Used by | Signs in with |
+| --- | --- | --- |
+| `/api/...` | Dashboard | Session cookie. Changes also need the `X-CSRF-Token` header. |
+| `/ws/view` | Dashboard, for live updates and remote control | Session cookie |
+| `/ws/terminal` | Dashboard terminal | Session cookie |
+| `/ws/agent` | Agents | The device's own token |
+| `/api/agent/enrollment/claims` | New agents | Pairing code, or an admin's approval |
+| `/api/integration/agents/live` | [Home Assistant](Home-Assistant) and similar | `INTEGRATION_API_TOKEN` |
+| `/healthz`, `/readyz` | Health checks | Nothing |
+| `/metrics` | Prometheus | Nothing |
 
-> A third WebSocket, `GET /ws/terminal`, exists in the auth-gated nest for the interactive remote-terminal feature.
+The DNS server and web proxy have their own connections and tokens. The dashboard's API is not a public API and can change in any version.
 
----
+## More detail
 
-## Troubleshooting
-
-| Symptom | Check |
-|---------|-------|
-| HTTP **426** / "HTTPS required" | Set `ENFORCE_HTTPS=false` for direct HTTP, or fix the proxy so it sends `X-Forwarded-Proto: https` (and trust it via `TRUSTED_PROXY_CIDRS`). |
-| Login fails on plain HTTP | `COOKIE_SECURE=true` breaks cookies when the browser isn't using HTTPS. |
-| `/api` calls 404 from the dev server | Run `vantyr-server` on `:9000` so Vite's proxy (`/api`, `/ws`) has a target - or use `npm run dev:demo`, which needs no backend. |
-| "ADMIN_PASSWORD not configured" / can't log in | Set `ADMIN_PASSWORD` (or the legacy `UI_PASSWORD`) for first-user bootstrap. |
-| Database errors on startup | Verify `DATABASE_URL`, that Postgres is running, and credentials/firewall. `docker compose up -d db` gives you a local one. |
-| Migration checksum errors | Don't edit applied migrations. Follow the message from the server (rebuild from the same files / fix `_sqlx_migrations`). |
-| Agent won't `cargo check` from the root | The agent is excluded from the workspace - use `--manifest-path agent/Cargo.toml`, and build `agent/ui-src` first. |
-| Tauri build fails "frontend dist not found" | Run `npm --prefix agent/ui-src run build` before `cargo build` in `agent/`. |
-| Dashboard tokens/colors render black | `index.css` must be imported in `main.tsx`; the app is effectively dark-only (no light token block). |
-
----
-
-## License
-
-MIT - see the `LICENSE` file in the repository.
-
+- [Server architecture](https://github.com/gladsonsam/Vantyr/blob/main/server/docs/ARCHITECTURE.md) and the rest of [server/docs](https://github.com/gladsonsam/Vantyr/tree/main/server/docs)
+- [Agent architecture](https://github.com/gladsonsam/Vantyr/blob/main/agent/docs/ARCHITECTURE.md), [server commands](https://github.com/gladsonsam/Vantyr/blob/main/agent/docs/server-commands.md) and the rest of [agent/docs](https://github.com/gladsonsam/Vantyr/tree/main/agent/docs)
+- [Dashboard source guide](https://github.com/gladsonsam/Vantyr/blob/main/frontend/src/README.md)
+- [Protocol guide](https://github.com/gladsonsam/Vantyr/blob/main/protocol/README.md)

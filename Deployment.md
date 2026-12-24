@@ -1,185 +1,249 @@
-﻿# Deployment
+# Deployment
 
-Production deployment guide for **Vantyr** - the Rust/Axum server plus its bundled React dashboard. The shipped artifact is a single Docker image (API + dashboard) backed by PostgreSQL.
+Vantyr runs in Docker: one server image that includes the dashboard, plus PostgreSQL. All settings are on [Configuration](Configuration).
 
-See also: [Configuration](Configuration) · [Environment-template](Environment-template) · [Development](Development) · [Security](Security) · [Usage](Usage)
+## What you need
 
----
+- A Linux machine with Docker and Docker Compose v2. The published image is for x86-64. On other processors, [build the image](#build-the-image-yourself).
+- An HTTPS address with a certificate your devices trust. Agents only connect over HTTPS, so you can open the dashboard without it but you can't add devices.
+- For home DNS: TCP and UDP port 53 free on the machine's LAN address.
 
-## Requirements
+## Pick a setup
 
-| Component | Requirement |
-|-----------|-------------|
-| **Server** | Docker + Docker Compose v2 (recommended), or a native build of `vantyr-server` + PostgreSQL - see [Development](Development). |
-| **Database** | PostgreSQL 16 (bundled in Compose as `postgres:16-alpine`). |
-| **Agent** | Windows 10/11 (64-bit) or Linux. Built and distributed separately - see [Development](Development) → Agent. |
+| | Devices only | Devices plus DNS and web protection |
+| --- | --- | --- |
+| Folder | Repository root | `deploy/home` |
+| Compose file | `docker-compose.yml` | `compose.yaml` |
+| Monitoring, remote control, Recall, rules | Yes | Yes |
+| [DNS](DNS), router connection, [web protection](Network) | No | Yes |
+| Agents find the server by themselves | Yes | No, type the address |
+| Dashboard listens on | Port 9000 on every address | Port 9000 on this machine only |
+| Settings from `.env` | All of them | Only the ones named in `compose.yaml` |
 
-The server image is fully self-contained: the React dashboard is compiled to static files at build time and served from `/app/static`. **There is no Node.js in the production image** and no separate frontend container to run.
+Choose before you start. Each setup has its own database, and nothing moves data from one to the other.
 
----
+## Start: devices only
 
-## Quick start (Docker Compose)
+1. Get the files and create your settings file.
 
-```bash
-cp .env.example .env
-# edit .env: set POSTGRES_PASSWORD and ADMIN_PASSWORD at minimum
-docker compose up -d
-```
+   ```bash
+   git clone https://github.com/gladsonsam/Vantyr.git
+   cd Vantyr
+   cp .env.example .env && chmod 600 .env
+   ```
 
-Compose reads `.env` automatically for variable substitution, and the `server` service also loads it via `env_file: .env`. Only **`POSTGRES_PASSWORD`** and **`ADMIN_PASSWORD`** are required; everything else has a safe default.
+2. In `.env`, set `POSTGRES_PASSWORD` to the output of `openssl rand -hex 32`. Use only letters and numbers: characters such as `/` break the database address.
+3. Run `docker compose up -d`.
+4. Open `http://192.168.1.10:9000`, using your server's address, and create the first account. Do this right away: until then, anyone who can open the page can create it.
+5. Set up [HTTPS](#https-with-a-reverse-proxy), then [add devices](Usage).
 
-By default the dashboard and API are then available at **`http://<host>:9000`**. Log in with `ADMIN_USERNAME` (default `admin`) and your `ADMIN_PASSWORD`.
+## Start: devices plus DNS and web protection
 
-> The default `docker compose up` runs over **plaintext HTTP** (`ENFORCE_HTTPS=false` in `.env.example`). This exposes session cookies, agent tokens, screen frames and keystroke data on the wire - only acceptable on localhost or a trusted LAN. For anything internet-exposed, put Vantyr behind a TLS-terminating reverse proxy (below).
+1. Get the files and create your settings file.
 
-### Building the image locally
+   ```bash
+   git clone https://github.com/gladsonsam/Vantyr.git
+   cd Vantyr/deploy/home
+   cp env.example .env && chmod 600 .env
+   ```
 
-The Compose file references the published GHCR image but also includes a `build:` stanza, so you can build from source instead of pulling:
+2. In `.env`, set `POSTGRES_PASSWORD` to the output of `openssl rand -hex 32`.
+3. Set `DNS_LISTEN_ADDRESS` to this machine's own LAN address, not the router's. Give the machine a fixed address first.
+4. Run `docker compose up -d`.
+5. Open `http://127.0.0.1:9000` on the server and create the first account. From another computer, run `ssh -L 9000:127.0.0.1:9000 user@192.168.1.10` first, then open the same address there.
+6. Set up [HTTPS](#https-with-a-reverse-proxy).
+7. Connect your router under **Network > Router**, or set your router's DNS server to `DNS_LISTEN_ADDRESS` yourself. See [Network](Network).
 
-```bash
-docker compose up -d --build
-```
+Phones with web protection connect on TCP port 15354. If the server stops, DNS keeps answering with its last saved settings.
 
-This rebuilds `ghcr.io/gladsonsam/vantyr/server:latest` locally from `server/Dockerfile`.
+### Add more settings
 
----
-
-## What the image builds
-
-`server/Dockerfile` is a 3-stage build:
-
-| Stage | Base | Produces |
-|-------|------|----------|
-| 1 - frontend | `node:20-alpine` | `npm ci && npm run build` → React SPA in `dist/` |
-| 2 - server | `rust:1` | `cargo build --release --locked -p vantyr-server` (the agent dir is **not** a workspace member, so no Windows deps are pulled) |
-| 3 - runtime | `debian:bookworm-slim` | the server binary + SPA, run as **non-root uid `10001`** |
-
-Key runtime facts:
-
-- The dashboard is baked into **`/app/static`** (`STATIC_DIR=/app/static`); the binary serves it as the SPA fallback.
-- SQL migrations are **embedded** (`sqlx::migrate!`) and run at startup - no separate migration step.
-- A Docker `HEALTHCHECK` polls `/healthz` (`--interval=10s --timeout=3s --retries=6`).
-- The image exposes port **9000**.
-
----
-
-## Compose services
-
-| Service | Image | Notes |
-|---------|-------|-------|
-| `db` | `postgres:16-alpine` | Data on the `pgdata` named volume. Published **only on `127.0.0.1:5432`** (not exposed to the LAN). Has its own `pg_isready` healthcheck; the server `depends_on` it `service_healthy`. |
-| `server` | `ghcr.io/gladsonsam/vantyr/server:latest` | Runs with **`network_mode: host`** so mDNS/LAN discovery works (Docker's bridge does not forward multicast). `DATABASE_URL` is built from the `POSTGRES_*` vars and points at `127.0.0.1:5432`. |
-
-Because `server` uses host networking, it binds directly to the host's port 9000 (from `LISTEN_ADDR`, default `0.0.0.0:9000`) - there is no Docker port mapping for it.
-
----
-
-## Health & readiness
-
-| Endpoint | Purpose |
-|----------|---------|
-| `GET /healthz` | Liveness. Always reachable, even when `ENFORCE_HTTPS=true`. Used by the Docker `HEALTHCHECK`. |
-| `GET /readyz` | Readiness - includes a database connectivity check. Use this as the load-balancer / orchestrator readiness probe. |
-
-```bash
-curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:9000/healthz   # expect 200
-curl -sS -o /dev/null -w "%{http_code}\n" http://127.0.0.1:9000/readyz    # 200 once DB is up
-```
-
----
-
-## Reverse proxy / TLS
-
-No TLS or reverse-proxy config ships in the repo. For any deployment beyond localhost or a trusted LAN, terminate TLS in front of the server (Caddy / nginx / Traefik) and configure these two variables in `.env`:
-
-| Variable | Set to |
-|----------|--------|
-| `ENFORCE_HTTPS` | `true` - the server then returns **426 Upgrade Required** on requests it sees as plain HTTP. It trusts the proxy's `X-Forwarded-Proto: https` header (and `wss` for WebSocket upgrades). |
-| `TRUSTED_PROXY_CIDRS` | the CIDR(s)/IP(s) of your proxy, e.g. `10.0.0.0/8,172.16.0.0/12`. Required so `X-Forwarded-For` / `X-Real-IP` is trusted for login rate limiting and lockout. Leave empty to trust no proxy (keys on the direct TCP peer). |
-
-Also set `PUBLIC_BASE_URL=https://your-host` (used for deep links, OIDC redirects, and mDNS advertisement). Agents should then connect over **`wss://your-host/ws/agent`**.
-
-### Traefik + mDNS on Linux
-
-A plain Docker bridge with Traefik labels gives you TLS, but **mDNS from inside the container will not reach the LAN**. To get both, keep the default stack shape - `network_mode: host` on `server`, Postgres on `127.0.0.1` - and attach Traefik labels that forward to the host's port 9000:
+This setup ignores any setting in `.env` that `compose.yaml` does not name. To use the others from [Configuration](Configuration), create `compose.override.yaml` next to `compose.yaml`:
 
 ```yaml
-labels:
-  - traefik.enable=true
-  - traefik.http.routers.vantyr.rule=Host(`your.domain.example`)
-  - traefik.http.routers.vantyr.service=vantyr
-  - traefik.http.routers.vantyr.entrypoints=websecure
-  - traefik.http.routers.vantyr.tls=true
-  - traefik.http.routers.vantyr.tls.certresolver=cloudflare
-  - traefik.http.services.vantyr.loadbalancer.server.url=http://172.17.0.1:9000
+services:
+  server:
+    env_file: .env
 ```
 
-- Replace `172.17.0.1` with your `docker0` gateway if different (`ip -br addr show docker0`).
-- Do **not** set `loadbalancer.server.scheme`/`port` alongside `server.url` - Traefik rejects that combination.
-- With `network_mode: host`, omit `traefik.docker.network` on this service.
-- In `.env` set `ENFORCE_HTTPS=true`, `PUBLIC_BASE_URL=https://your.domain.example`, `VANTYR_MDNS_PORT=443`.
+Docker Compose reads this file by itself. Values set in `compose.yaml` still win.
 
-Traefik 404 ⇒ the `Host()` rule doesn't match the browser hostname; 502 ⇒ the backend `server.url` IP/port is wrong.
+## HTTPS with a reverse proxy
 
----
+Vantyr has no HTTPS of its own. Put a proxy such as Caddy in front of it. This `Caddyfile` is enough when Caddy runs on the same machine:
 
-## mDNS / LAN discovery
+```caddyfile
+vantyr.example.com {
+    respond /metrics 404
+    reverse_proxy 127.0.0.1:9000
+}
+```
 
-The server advertises itself on the LAN so agents can auto-discover it. It needs a resolvable WebSocket URL; set **one** of:
+Caddy passes WebSockets and the `X-Forwarded-Proto` header without extra settings. With another proxy, turn both on. Devices need a certificate they trust, so if you use your own certificate authority, install it on each device.
 
-- `PUBLIC_BASE_URL` (HTTP or HTTPS - the server derives `ws://` / `wss://` for the TXT record), or
-- `VANTYR_MDNS_WSS_URL` explicitly (e.g. `wss://host:port/ws/agent`).
+Then set these in `.env` and run `docker compose up -d`:
 
-| Variable | When to set |
-|----------|-------------|
-| `VANTYR_MDNS_PORT` | When TLS terminates on a different port (e.g. `443` behind Traefik). Defaults to the listen port (9000). |
-| `VANTYR_MDNS_ADDRESSES` | Comma-separated LAN IPs if the host advertises the wrong interface. |
+| Setting | Value |
+| --- | --- |
+| `PUBLIC_BASE_URL` | `https://vantyr.example.com` |
+| `ENFORCE_HTTPS` | `true`. Plain HTTP requests are then refused. |
+| `TRUSTED_PROXY_CIDRS` | The proxy's address as Vantyr sees it, not your whole LAN. See below. |
 
-Allow **UDP 5353** on the server host firewall. Host networking is required for multicast to reach the LAN; **Docker Desktop on Windows/macOS does not replicate Linux host networking**, so prefer a manual agent WebSocket URL + correct `PUBLIC_BASE_URL` there.
+What to put in `TRUSTED_PROXY_CIDRS`:
 
----
+| Where the proxy runs | Value |
+| --- | --- |
+| Same machine, devices only setup | `127.0.0.1` |
+| Same machine, home setup | The Docker gateway address. Run `docker network inspect vantyr-home_default -f '{{(index .IPAM.Config 0).Gateway}}'`. |
+| Another machine | That machine's LAN address |
 
-## Observability (Prometheus)
+Limit who can reach port 9000 directly:
 
-A Prometheus metrics endpoint is exposed at **`GET /metrics`** when `METRICS_ENABLED=true` (the default). It is exempt from the HTTPS-required check. Point a Prometheus scrape job at it for per-method/status HTTP counters plus pool/agent/viewer gauges. Set `LOG_JSON=true` for structured JSON logs (Loki/ELK).
+- **Devices only setup:** with the proxy on the same machine, set `LISTEN_ADDR=127.0.0.1:9000`. Otherwise, use your firewall.
+- **Home setup:** port 9000 is already closed to other machines. If the proxy runs elsewhere, set `DASHBOARD_ADDRESS` in `.env` to this machine's LAN address and allow only the proxy in your firewall.
 
----
+Agents connect to `wss://vantyr.example.com/ws/agent`.
 
-## Data persistence & volumes
+## Let agents find the server
 
-| Data | Lives in |
-|------|----------|
-| PostgreSQL data | the `pgdata` named volume (`/var/lib/postgresql/data`). |
-| Telemetry, screenshots, keystrokes, software inventory, audit log, alert-event screenshot blobs | all in Postgres - backing up the database backs up everything. |
+In the devices only setup, the server announces itself on your LAN (mDNS) so you don't have to type its address on each device.
 
-There are no host bind mounts by default. Back up with `docker compose exec db pg_dump` (or snapshot the `pgdata` volume while stopped). Telemetry growth is bounded by the retention job - see [Configuration](Configuration) for `RETENTION_INTERVAL_SECS`, `ALERT_EVENT_RETENTION_DAYS`, `SOFTWARE_INVENTORY_RETENTION_DAYS`, `SCRIPT_EXECUTION_RETENTION_DAYS`, and `METRICS_RETENTION_DAYS`.
+1. Set `PUBLIC_BASE_URL`. Without it, or `VANTYR_MDNS_WSS_URL`, nothing is announced.
+2. Allow UDP port 5353 through the server's firewall.
+3. If the server announces the wrong network, set `VANTYR_MDNS_ADDRESSES` to its LAN address.
 
----
+This does not work in the home setup, on Docker Desktop, or across guest or isolated Wi-Fi. Type the server address on the device instead. See [LAN discovery settings](Configuration#lan-discovery).
 
-## Upgrades
+## Health and metrics
+
+| Address | Answer |
+| --- | --- |
+| `/healthz` | `200` when the server is running. Docker uses this check. |
+| `/readyz` | `200` when the database also answers, otherwise `503`. |
+| `/metrics` | Prometheus metrics: requests, database connections, connected agents and viewers. |
+
+These work without signing in and over plain HTTP, even with `ENFORCE_HTTPS=true`. The Caddy example hides `/metrics` from outside. Set `METRICS_ENABLED=false` to turn it off.
+
+For logs, run `docker compose logs -f server`.
+
+## What is stored where
+
+Everything lives in Docker volumes, so it survives updates and `docker compose down`. `docker compose down -v` deletes it all.
+
+| Data | Devices only | Home setup |
+| --- | --- | --- |
+| Database: accounts, devices, activity, rules, logs | `pgdata` | `database` |
+| Recall pictures | `screen_history` | `screen-history` |
+| Browser notification key | `notification_keys` | `web-keys` |
+| Web protection certificates and keys | | `web-keys` |
+| Key for saved router sign-ins | | `router-keys` |
+| DNS server state and saved settings | | `dns-state` |
+| Link between the server and DNS | | `dns-control` |
+
+A database backup alone does not include Recall pictures or keys.
+
+## Back up: devices only
+
+`tools/secure_backup.py` makes an encrypted backup of the database, Recall pictures, the Recall key if you use one, `docker-compose.yml` and `.env`. It stops the server briefly and starts it again. You need Python 3.11 or newer and [age](https://github.com/FiloSottile/age).
+
+1. On another computer, create a key pair. Keep `backup-identity.txt` safe and off the server: without it you can't open your backups.
+
+   ```bash
+   age-keygen -o backup-identity.txt
+   age-keygen -y backup-identity.txt > backup-recipient.txt
+   ```
+
+2. Copy only `backup-recipient.txt` to the server, then run this from the repository root. Use a new folder for `--output`.
+
+   ```bash
+   python3 tools/secure_backup.py create --project-dir . \
+     --output /srv/vantyr-backups --recipient-file backup-recipient.txt
+   ```
+
+3. Copy the new folder off the server, then check it where you keep the key:
+
+   ```bash
+   python3 tools/secure_backup.py verify \
+     --backup BACKUP_FOLDER --identity backup-identity.txt
+   ```
+
+The script does not save the `notification_keys` volume or any override file. If you lose that volume, turn browser notifications on again in each browser.
+
+### Restore
+
+There is no restore command. On a fresh copy of the repository, put back `.env` from `config.tar.age`, and the Recall key if you had one. Then, from the repository root:
 
 ```bash
-docker compose pull          # fetch the new server image (or: git pull && docker compose build)
+docker compose up -d --wait db
+docker compose stop server
+docker compose exec db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+age -d -i backup-identity.txt BACKUP_FOLDER/database.dump.age |
+  docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+age -d -i backup-identity.txt BACKUP_FOLDER/recall.tar.age |
+  docker compose run --rm -T --no-deps --user root --entrypoint tar server -x -C /app
 docker compose up -d
 ```
 
-- **Migrations run automatically at startup** (embedded via `sqlx::migrate!`), so an upgrade applies any new SQL migrations on first boot of the new image. There are 55+ migrations in `server/migrations/`.
-- Never edit an already-applied migration - a checksum guard will refuse to start. (Migration `0021` is intentionally absent; numbering jumps `0020 → 0022`.)
-- The agent updates independently of the server (minisign-verified MSI auto-update on Windows); upgrading the server does not push agent updates.
+This replaces the current database. Try it on a spare machine before you need it.
 
----
+## Back up: home setup
 
-## Native (non-Docker) deployment
-
-Build and run the server binary directly:
+`secure_backup.py` does not work with this setup. Stop Vantyr and copy all its volumes together. DNS stops too, so pick a quiet moment. From `deploy/home`:
 
 ```bash
-cargo build --release -p vantyr-server
-DATABASE_URL=postgres://user:pass@host:5432/db \
-ADMIN_PASSWORD=... \
-STATIC_DIR=./static \
-  ./target/release/vantyr-server
+mkdir -m 700 backup
+docker compose stop
+for v in database dns-control dns-state screen-history router-keys web-keys; do
+  docker run --rm --entrypoint tar -v vantyr-home_$v:/data:ro -v "$PWD/backup:/backup" \
+    postgres:16-alpine -czf /backup/$v.tar.gz -C /data .
+done
+cp .env backup/
+docker compose up -d
 ```
 
-Provide the same environment variables as the Docker path (see [Configuration](Configuration) and [Environment-template](Environment-template)), point `STATIC_DIR` at the built dashboard (`frontend/dist`), and ensure PostgreSQL is reachable via `DATABASE_URL`.
+These files are not encrypted and contain passwords and keys. Store them somewhere private, off the server.
 
+To restore, put `.env` and the `backup` folder back in `deploy/home`. The volumes must be empty.
+
+```bash
+docker compose create
+for v in database dns-control dns-state screen-history router-keys web-keys; do
+  docker run --rm --entrypoint tar -v vantyr-home_$v:/data -v "$PWD/backup:/backup:ro" \
+    postgres:16-alpine -xzf /backup/$v.tar.gz -C /data
+done
+docker compose up -d
+```
+
+## Update
+
+**Settings > System** shows your version and whether a newer one is out. Back up, then run this in the folder with your Compose file:
+
+```bash
+git pull
+docker compose pull
+docker compose up -d
+```
+
+The server updates the database by itself when it starts. Agents update separately. See [Usage](Usage).
+
+### Stay on one version
+
+Both setups follow `latest`. To stay on one version:
+
+- **Home setup:** set `VANTYR_IMAGE=ghcr.io/gladsonsam/vantyr/server:v0.3.2` in `.env`.
+- **Devices only setup:** add this to `compose.override.yaml` next to `docker-compose.yml`:
+
+  ```yaml
+  services:
+    server:
+      image: ghcr.io/gladsonsam/vantyr/server:v0.3.2
+  ```
+
+### Go back a version
+
+Set the older version as above and run `docker compose up -d`. This only works if the newer version did not change the database. If it did, the old server refuses to start, and you need to restore the backup you made before updating.
+
+## Build the image yourself
+
+- **Devices only setup:** `docker compose up -d --build`
+- **Home setup:** run `docker build -f server/Dockerfile -t my-vantyr .` in the repository root, set `VANTYR_IMAGE=my-vantyr` in `.env`, then run `docker compose up -d` in `deploy/home`.

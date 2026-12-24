@@ -1,182 +1,100 @@
-# Alert notifications
+# Notifications
 
-Vantyr can deliver **alert-rule matches** to external notification channels. When
-an [alert rule](Features#alerting--monitoring) fires - a URL/keystroke/category
-content match, a CPU/memory/disk **resource threshold**, or an **agent-offline**
-event - the server fans the alert out to **every configured channel** at once.
+Vantyr can tell you when an alert rule fires: in your browser, by email, or through a chat or push app. Make the rules first, under [Rules](Rules#alerts).
 
-Supported channels:
+Every alert goes to every channel you set up. You can't choose channels per rule. Alerts are always listed under **Rules > Events**, even with no channel.
 
-| Channel | What it does |
-|---|---|
-| **Email (SMTP)** | Sends an email through any SMTP server. |
-| **Slack** | Posts to a Slack channel via an Incoming Webhook. |
-| **Discord** | Posts to a Discord channel via a channel Webhook. |
-| **Microsoft Teams** | Posts to a Teams channel via an Incoming Webhook / Workflow. |
-| **Telegram** | Sends a message to a chat through a bot. |
-| **ntfy** | Pushes to an [ntfy](https://ntfy.sh) topic (ntfy.sh or self-hosted). |
-| **Pushover** | Sends a push to your devices via [Pushover](https://pushover.net). |
-| **Webhook** | POSTs the raw alert JSON to any HTTP endpoint. |
-| **Home Assistant** | Fires a custom event for HA automations - see **[Home Assistant](Home-Assistant)**. |
+Alerts about visited websites on your network are separate. See [Network](Network#website-alerts).
 
-> All channels are **optional** and **off by default**. Vantyr boots normally with
-> none configured; alerts are still recorded to the **Events** feed regardless.
+## Browser notifications
 
----
+1. Open Vantyr over HTTPS.
+2. Go to **Settings > Alerts**.
+3. Under **This browser**, turn on **Notify me in this browser** and allow notifications when asked.
 
-## How it works
+Do this in each browser you want alerts in. On an iPhone or iPad, first add Vantyr to the Home Screen and open it from there.
 
-- Channels are configured with **server environment variables** (see below). Set
-  the variables for the channels you want, then **restart** the server/container.
-- Secrets (SMTP passwords, webhook URLs, bot tokens) live only on the **server** -
-  they are never stored in the database and are never returned to the browser.
-- Each configured channel is registered at startup. A channel whose required
-  variables are missing is simply **skipped** (a line is logged explaining why).
-- Delivery is **fire-and-forget** off the alert hot path: a failed send is logged
-  (warn) without blocking alerting, and a per-(rule, agent) **cooldown** prevents
-  notification spam.
-- Implementation lives in `server/src/notify/` (one module per channel).
+Any signed-in account can turn this on, including viewers. It then gets alerts for all devices, with the matched text.
 
----
+| You see | Do this |
+| --- | --- |
+| Not supported | Use HTTPS and a browser that supports push notifications |
+| Blocked for this site | Allow notifications for Vantyr in the browser's site settings |
+| Not set up on this server | Set the [browser key settings](Configuration#notifications-and-integrations). Both Compose files already do this. |
+| Disconnected | Choose **Reconnect** |
 
-## Manage from the dashboard
+A new alert replaces the last one on screen. An alert that can't be delivered within 12 hours is dropped.
 
-Open **Settings → Alert notification channels** (admin only). The card shows:
+## Set up a channel
 
-- every channel with a **Configured / Not configured** badge,
-- the exact environment variables each channel needs, with setup links, and
-- a **Send test notification** button that fires a sample alert through every
-  configured channel and reports **per-channel success/failure** - the quickest way
-  to confirm your setup end-to-end.
+1. Add the channel's settings to `.env`. The home setup needs [one extra file](Deployment#add-more-settings) first.
+2. Run `docker compose up -d`.
+3. As an admin, open **Settings > Alerts**. The channel should say **Configured**.
+4. Choose **Send test**. It tries every channel and shows which ones failed.
 
-The status endpoint never returns secrets; the test action is admin-only and
-audited (`notifications.test`).
+Keep these settings private. Anyone with a webhook address or token can post as you.
 
----
+### Email
 
-## Channel reference
+| Setting | Meaning |
+| --- | --- |
+| `SMTP_HOST` | Mail server. Required. |
+| `SMTP_FROM` | Sender address. Required. |
+| `SMTP_TO` | Who gets the mail. Separate addresses with commas. Required. |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Sign-in. Set both or neither. |
+| `SMTP_TLS` | `starttls` (default), `implicit` or `none` |
+| `SMTP_PORT` | 587 for `starttls`, 465 for `implicit`, 25 for `none`, unless you set it |
+| `SMTP_SUBJECT_PREFIX` | Text before each subject |
 
-Set these on the **Vantyr server** (see [Configuration](Configuration) and the
-[Environment template](Environment-template)), then restart. These variables are
-read with plain `env::var` and do **not** support the `_FILE` secret-file variant.
-
-### Email (SMTP)
-
-| Variable | Required | Default | Notes |
-|---|---|---|---|
-| `SMTP_HOST` | yes | - | SMTP server hostname, e.g. `smtp.gmail.com`. |
-| `SMTP_FROM` | yes | - | Sender, e.g. `Vantyr <alerts@example.com>` or `alerts@example.com`. |
-| `SMTP_TO` | yes | - | Comma-separated recipients, e.g. `ops@example.com,oncall@example.com`. |
-| `SMTP_PORT` | no | per TLS mode | Defaults to **587** (STARTTLS), **465** (implicit), or **25** (none). |
-| `SMTP_USERNAME` | no | - | Omit for an unauthenticated relay. |
-| `SMTP_PASSWORD` | no | - | App password / SMTP credential. |
-| `SMTP_TLS` | no | `starttls` | `starttls` · `implicit` (TLS-on-connect, e.g. port 465) · `none` (plaintext - avoid). |
-| `SMTP_SUBJECT_PREFIX` | no | - | Optional string prepended to every subject, e.g. `[Vantyr]`. |
-
-`SMTP_HOST`, `SMTP_FROM`, and `SMTP_TO` are all required for the email channel to
-register. With most providers you'll create an **app password** rather than using
-your account password.
+Many mail providers need an app password here, not your normal password.
 
 ### Slack
 
-1. In Slack, create (or open) an app → **Incoming Webhooks** → **Add New Webhook to
-   Workspace**, pick the channel, and copy the `https://hooks.slack.com/services/…`
-   URL.
-2. Set `SLACK_WEBHOOK_URL` to that URL.
-
-Also works with Slack-compatible receivers (e.g. Mattermost).
+Create an [incoming webhook](https://api.slack.com/messaging/webhooks) and set `SLACK_WEBHOOK_URL`. A Mattermost incoming webhook works too.
 
 ### Discord
 
-1. In Discord: **Channel → Edit Channel → Integrations → Webhooks → New Webhook**,
-   then **Copy Webhook URL**.
-2. Set `DISCORD_WEBHOOK_URL` to that URL.
+In the channel's settings, open **Integrations > Webhooks**, create one and copy its address. Set `DISCORD_WEBHOOK_URL`.
 
 ### Microsoft Teams
 
-1. In Teams, add an **Incoming Webhook** connector to the channel (or a **Workflows**
-   "Post to a channel when a webhook request is received" flow) and copy the URL.
-2. Set `TEAMS_WEBHOOK_URL` to that URL.
+Create an incoming webhook for the channel and set `TEAMS_WEBHOOK_URL`. Vantyr sends the older MessageCard format, so the webhook must accept it.
 
 ### Telegram
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and copy the **bot token**.
-2. Start a chat with the bot (or add it to a group/channel), then find the **chat
-   id** (e.g. message the bot and read `https://api.telegram.org/bot<TOKEN>/getUpdates`).
-3. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (numeric id, or `@channelusername`).
+1. Create a bot with [@BotFather](https://t.me/BotFather) and set `TELEGRAM_BOT_TOKEN`.
+2. Send the bot a message, or add it to your group.
+3. Set `TELEGRAM_CHAT_ID` to the ID of that chat.
 
 ### ntfy
 
-| Variable | Required | Notes |
-|---|---|---|
-| `NTFY_URL` | yes | The **full topic URL**, e.g. `https://ntfy.sh/vantyr-alerts` or your self-hosted `https://ntfy.example.com/alerts`. |
-| `NTFY_TOKEN` | no | Access token, only for protected topics (sent as a Bearer token). |
+Set `NTFY_URL` to the full topic address, such as `https://ntfy.sh/my-secret-topic`. If the topic needs a sign-in, set `NTFY_TOKEN`. On a public server, anyone who guesses the topic name can read your alerts.
 
 ### Pushover
 
-1. Create an application at [pushover.net](https://pushover.net/apps/build) to get an
-   **API token**, and copy your **user key** from the dashboard.
-2. Set `PUSHOVER_TOKEN` and `PUSHOVER_USER_KEY`.
+Set `PUSHOVER_TOKEN` to your application's token and `PUSHOVER_USER_KEY` to your user key.
 
-### Generic webhook
+### Webhook
 
-POSTs the raw alert JSON (see **What gets sent**) to any endpoint - wire alerts into
-your own automation, SIEM, or chat bridge.
+Set `NOTIFY_WEBHOOK_URL`. Vantyr sends each alert there as JSON, with the fields listed under [Home Assistant](Home-Assistant#what-the-event-contains).
 
-| Variable | Required | Notes |
-|---|---|---|
-| `NOTIFY_WEBHOOK_URL` | yes | `http(s)://` endpoint that receives the alert payload as JSON. |
-| `NOTIFY_WEBHOOK_AUTH_HEADER` | no | A full `Header: value` pair (e.g. `X-Api-Key: secret`), or a bare value sent as `Authorization`. |
+If the address needs a sign-in, set `NOTIFY_WEBHOOK_AUTH_HEADER` to `Header-Name: value`. A value with no header name is sent as `Authorization`.
 
 ### Home Assistant
 
-Fires a custom event into Home Assistant so HA automations decide *how* to react
-(mobile push, TTS, lights). This has its own deep-dive with a ready-made blueprint:
-**[Home Assistant](Home-Assistant)**.
-
----
+See [Home Assistant](Home-Assistant).
 
 ## What gets sent
 
-Most channels render a short, human-readable message:
+- **Title:** `Vantyr:` and the rule's name.
+- **Text:** the device, the kind of alert, and the matched text, cut to 120 characters (48 for keystrokes).
+- **Link:** opens Vantyr. You only get one when `PUBLIC_BASE_URL` is set.
 
-- **Title:** `Vantyr: {rule_name}`
-- **Body:** `{agent_name} ({channel}): {snippet}` - where *channel* is a friendly
-  label (URL, Keystrokes, URL category, Resource, Agent offline).
-- **Deep link:** when [`PUBLIC_BASE_URL`](Configuration#listener--static--pool) is set,
-  messages link straight to the agent's **Activity** timeline at the event time.
+Screenshots are not sent. The matched text can be private, so think about which services you send it to.
 
-The **Webhook** and **Home Assistant** channels instead send the full structured
-payload:
+## If nothing arrives
 
-| Field | Description |
-|---|---|
-| `event_id` | DB id of the stored alert event. |
-| `rule_id` / `rule_name` | The alert rule that matched. |
-| `channel` | The channel that triggered (`url`, `keys`, `url_category`, `resource`, `agent_offline`). |
-| `agent_id` / `agent_name` | The agent that produced the match. |
-| `snippet` | The matched text / threshold summary. |
-| `ts` | Match timestamp (epoch seconds). |
-| `dashboard_url` | Deep link to the agent (only when `PUBLIC_BASE_URL` is set). |
-| `dashboard_activity_url` | Deep link to the agent **Activity** timeline at the event time (only when `PUBLIC_BASE_URL` is set). |
-
----
-
-## Troubleshooting
-
-- **A channel never fires:** confirm its variables are set on the server and the
-  server was **restarted**. The Settings card shows a **Not configured** badge until
-  the required variables are present.
-- **Use the test button:** **Settings → Alert notification channels → Send test
-  notification** delivers a sample alert to every configured channel and shows the
-  exact per-channel error when one fails (e.g. SMTP auth, bad webhook URL).
-- **No deep link in the message:** set [`PUBLIC_BASE_URL`](Configuration) on the
-  server.
-- **Server logs:** a channel disabled for a bad value (malformed URL, invalid
-  address) logs a warning at startup explaining which variable was wrong.
-
----
-
-See also: [Configuration](Configuration) · [Environment template](Environment-template) ·
-[Features](Features) · [Home Assistant](Home-Assistant) · [Usage](Usage) ·
-[Security](Security).
+- **The channel is under "Not set up":** a required setting is missing or wrong. Check the spelling, then run `docker compose up -d` again. `docker compose logs server` says why a channel was skipped.
+- **The test fails:** the message on screen gives the reason.
+- **Browser push fails in the test:** no browser has turned notifications on yet.
+- **The test works but alerts don't come:** check that the rule is on, applies to the device, and shows up in **Rules > Events**. If it fired recently, it may be in its [cooldown](Rules#alerts).
